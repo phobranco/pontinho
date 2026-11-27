@@ -246,6 +246,24 @@ const SO={'♠':0,'♥':1,'♦':2,'♣':3};
 const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 const NUM={A:1,'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,J:11,Q:12,K:13};
 const NOMES_BOT=['','fácil','médio','médio 2','difícil'];
+// Perfis independentes do nível de dificuldade; valores ajustáveis.
+const PERFIS_BOT={
+ Evanir:{low:3,trinca:1,run:1,louca:.35,hold:0,def:1},
+ Valdeci:{low:1.4,trinca:1,run:1,louca:.45,hold:0,def:3},
+ Ligia:{low:1,trinca:.6,run:2.5,louca:.55,hold:0,def:1},
+ Lidia:{low:2,trinca:1,run:1,louca:.3,hold:18,def:1.5},
+ Vandeco:{low:-.5,trinca:1.4,run:1.4,louca:.65,hold:0,def:.4},
+ Jorge:{low:1,trinca:3,run:.7,louca:.6,hold:0,def:1},
+ Gisele:{low:1,trinca:1,run:1,louca:.98,hold:0,def:1},
+ Philippe:{low:1.5,trinca:1.3,run:1.3,louca:.65,hold:12,def:2},
+ Camila:{low:1,trinca:1,run:1,louca:.8,hold:0,def:.5}
+};
+function nomeChave(n){return String(n).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+function nomeBotLivre(S,extra=[]){const usados=new Set([...S.players.map(p=>p.name),...extra].map(nomeChave));const livres=Object.keys(PERFIS_BOT).filter(n=>!usados.has(nomeChave(n)));return livres[Math.floor(Math.random()*livres.length)];}
+function perfilBot(P){return PERFIS_BOT[P.name]||{low:1,trinca:1,run:1,louca:.4,hold:0,def:1};}
+function pontosMao(P){return P.hand.reduce((n,c)=>n+cardVal(c),0);}
+function segurarBot(S,P){const f=perfilBot(P);return f.hold>0 && pontosMao(P)<=f.hold && P.score>25 && !S.pendingDiscard && !S.pendingJoker && !S.players.some(o=>o!==P&&o.inRound&&o.hand.length<=2);}
+
 const QUICK=[
   'Boa! 😎','Ihh, passou raiva 😅','Bati! 🎉',
   'Coringa não é coringa, é o cara que aparece na hora errada.',
@@ -479,13 +497,13 @@ function takeDiscard(S,i){
   S.pendingDiscard=c.id; S.phase='jogar'; S.abertura=false;
   log(S,S.players[i].name+' pegou o lixo.');
 }
-function louca(S,i){
+function louca(S,i,escolhidas=null){
   if(S.status!=='playing') return 'Não é hora de louca.';
   if(S.phase!=='janela' || !S.janela) return 'Não há lixo para pegar na louca agora.';
   const PL=S.players[i];
   if(!S.janela.cand.includes(PL.id) || S.janela.dec.includes(PL.id)) return 'Você não pode pegar este lixo.';
   if(!S.discard.length) return 'O lixo está vazio.';
-  const ids=[...sel];
+  const ids=escolhidas||[...sel];
   if(!ids.length) return 'Selecione as cartas do jogo que vai baixar com a carta do lixo.';
   const P=S.players[i];
   const cards=ids.map(id=>P.hand.find(c=>c.id===id)).filter(Boolean);
@@ -638,7 +656,14 @@ function discard(S,i,cardId){
   card.by=P.id;
   S.discard.push(card);
   if(!P.hand.length){ endRound(S,i); return; }
-  const cand=S.players.filter((p,k)=>k!==i && !p.bot && p.inRound && podeLouca(p.hand,card)).map(p=>p.id);
+  const proximo=nextActive(S,i);
+  const cand=[];
+  for(let d=1;d<S.players.length;d++){
+    const k=(i+d)%S.players.length,p=S.players[k];
+    if(k===proximo||!p.inRound||p.score<=0||!podeLouca(p.hand,card))continue;
+    if(p.bot && Math.random()>perfilBot(p).louca)continue;
+    cand.push(p.id);
+  }
   if(cand.length){
     S.phase='janela'; S.turnMelded=false; S.lixoBloqueado=null; S.abertura=false;
     S.janela={ate:Date.now()+15000, cand, dec:[], disc:P.id};
@@ -662,15 +687,19 @@ function devolverLixo(S,i){
 }
 
 /* ---------- robôs ---------- */
-function findMeld(hand){
+function findMeld(hand,perfil=null){
   let found=null;
   const rec=(start,combo)=>{
-    if(found) return;
-    if(combo.length>=3 && makeMeld(combo,combo.length===hand.length)){ found=[...combo]; return; }
+    if(found&&!perfil) return;
+    if(combo.length>=3 && makeMeld(combo,combo.length===hand.length)){
+      const rank=a=>{const m=makeMeld(a,a.length===hand.length);return (a.length>=hand.length-1?10000:0)+a.length*20+a.reduce((n,c)=>n+cardVal(c),0)+(m.type==='trinca'?perfil.trinca:perfil.run)*30;};
+      if(!found|| (perfil&&rank(combo)>rank(found))) found=[...combo];
+      if(!perfil)return;
+    }
     if(combo.length===5) return;
     for(let j=start;j<hand.length;j++){
       combo.push(hand[j]); rec(j+1,combo); combo.pop();
-      if(found) return;
+      if(found&&!perfil) return;
     }
   };
   rec(0,[]);
@@ -680,7 +709,7 @@ function findMeldWith(hand,top){
   let found=null;
   const rec=(start,combo)=>{
     if(found) return;
-    if(combo.length>=2 && makeMeld([...combo,top], combo.length===hand.length)){ found=[...combo]; return; }
+    if(combo.length>=2 && makeMeld([...combo,top], hand.length-combo.length<=1)){ found=[...combo]; return; }
     if(combo.length===4) return;
     for(let j=start;j<hand.length;j++){
       combo.push(hand[j]); rec(j+1,combo); combo.pop();
@@ -703,9 +732,17 @@ function pot(c,hand){
 }
 function chooseDiscard(S,P,lv){
   const scored=P.hand.map(c=>{
-    if(lv===1) return {c,keep:-cardVal(c)};
     if(c.j) return {c,keep:1e6};
-    let keep=pot(c,P.hand)*100-cardVal(c);
+    const f=perfilBot(P);
+    let potential=0;
+    for(const o of P.hand){
+      if(o.id===c.id||o.j)continue;
+      if(o.r===c.r&&o.s!==c.s)potential+=3*f.trinca;
+      if(o.s===c.s){const d=Math.abs(vOf(o,false)-vOf(c,false));potential+=(d===1?3:d===2?1:0)*f.run;}
+    }
+    const low=P.score<=25?Math.max(f.low,3):f.low;
+    let keep=potential*(lv===1?12:30)-cardVal(c)*low*5+Math.random()*8;
+    if(f.def>1&&fitsTable(S,c))keep+=120*f.def;
     if(lv>=3 && fitsTable(S,c)) keep+=1000;
     if(lv>=4){ const seen=S.discard.filter(d=>!d.j && d.r===c.r).length; if(seen>=2) keep-=150; }
     return {c,keep};
@@ -731,8 +768,9 @@ function acharEncaixe(S,P){
   return null;
 }
 function scheduleBot(){
-  if(botBusy||!cur||cur.status!=='playing'||cur.phase==='janela') return;
-  const t=cur.players[cur.turn];
+  if(botBusy||!cur||cur.status!=='playing') return;
+  const id=cur.phase==='janela'&&cur.janela?cur.janela.cand.find(id=>!cur.janela.dec.includes(id)):null;
+  const t=cur.phase==='janela'?cur.players.find(p=>p.id===id):cur.players[cur.turn];
   if(!t||!t.bot) return;
   const leader=cur.players.findIndex(p=>!p.bot && !p.dc);
   if(leader<0 || cur.players[leader].id!==me) return;
@@ -744,24 +782,35 @@ async function botStep(){
   const latest=await ref.get().catch(()=>null);
   if(!latest) return;
   const S=JSON.parse(JSON.stringify(latest));
-  if(S.status!=='playing' || S.phase==='janela') return;
+  if(S.status!=='playing') return;
+  if(S.phase==='janela'){
+    if(!S.janela)return;
+    const id=S.janela.cand.find(id=>!S.janela.dec.includes(id));
+    const k=S.players.findIndex(p=>p.id===id&&p.bot);
+    if(k<0)return;
+    const top=S.discard[S.discard.length-1];
+    const cards=top&&findMeldWith(S.players[k].hand,top);
+    if(!cards||louca(S,k,cards.map(c=>c.id)))passarLouca(S,k);
+    await ref.set(S).catch(()=>{});return;
+  }
   const i=S.turn, P=S.players[i];
   if(!P||!P.bot) return;
-  const lv=P.level||1;
+  const lv=P.level||1, perfil=perfilBot(P);
   if(S.phase==='comprar'){
     const top=S.discard[S.discard.length-1];
     const withTop=(top && lv>=2) ? findMeldWith(P.hand,top) : null;
-    if(withTop){ takeDiscard(S,i); meld(S,i,[...withTop.map(c=>c.id),top.id]); }
+    if(withTop && !takeDiscard(S,i)){ if(meld(S,i,[...withTop.map(c=>c.id),top.id])){devolverLixo(S,i);drawDeck(S,i);} }
     else drawDeck(S,i);
   }
   for(let g=0; g<6 && S.status==='playing'; g++){
-    const found=findMeld(P.hand);
-    if(!found) break;
+    const found=findMeld(P.hand,perfil);
+    if(!found || (segurarBot(S,P)&&P.hand.length-found.length>1)) break;
     if(meld(S,i,found.map(c=>c.id))) break;
   }
   // antes de descartar, encaixa nos jogos da mesa as cartas que couberem (igual a um jogador)
   for(let guard=0; guard<20 && S.status==='playing' && S.phase==='jogar'; guard++){
     const achado=acharEncaixe(S,P);
+    if(achado&&segurarBot(S,P)&&P.hand.length-achado.ids.length>1)break;
     if(!achado || layoff(S,i,achado.ids,achado.mi)!==undefined) break;
   }
   if(S.status==='playing' && S.phase==='jogar'){
@@ -784,7 +833,8 @@ function addBot(lv){
     if(!canHost(S)) return 'Só o dono da sala ou quem entrou primeiro pode adicionar robôs.';
     if(S.players.length>=6) return 'A mesa já está cheia.';
     const n=S.players.filter(p=>p.bot).length+1;
-    const nome='Robô '+n+' ('+NOMES_BOT[lv]+')';
+    const nome=nomeBotLivre(S);
+    if(!nome)return 'Não há nomes de robôs disponíveis.';
     S.players.push({id:'bot'+Date.now()+n,name:nome,score:99,hand:[],bot:true,level:lv,inRound:false,espera:false});
     log(S,nome+' entrou na mesa.');
   });
@@ -818,6 +868,10 @@ function join(){
     }
     if(!S.players.length) S.host=me;
     S.notice=null;
+    for(const b of S.players.filter(p=>p.bot&&nomeChave(p.name)===nomeChave(name))){
+      const novo=nomeBotLivre(S,[name]);if(!novo)return 'Não há nome alternativo para o robô.';
+      b.name=novo;
+    }
     S.players.push({id:me,name,score:base,hand:[],inRound:false,espera:false});
     log(S,name+' entrou na mesa com '+base+' pontos.'+(S.status==='lobby'?'':' Entra na próxima rodada.'));
   },false).then(()=>heartbeat());
