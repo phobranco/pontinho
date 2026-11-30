@@ -262,6 +262,15 @@ body.jogo .v5-back-label{font-size:9px;color:var(--v5-accent);letter-spacing:.02
  body.jogo .vaga2{scrollbar-width:thin}
 }
 
+
+/* V5.3: toalhas PNG originais aprovadas, sem redesenho CSS */
+body.jogo .mesa2{
+ background-image:linear-gradient(rgba(0,0,0,.08),rgba(0,0,0,.08)),var(--v5-cloth-image);
+ background-size:cover,cover;
+ background-position:center center;
+ background-repeat:no-repeat;
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -309,7 +318,14 @@ function v5VersoSvg(id){
  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
 }
 function v5TemaId(S){return S && Object.prototype.hasOwnProperty.call(V5_TEMAS,S.temaCidade)?S.temaCidade:'imbituba';}
-function v5AplicarTema(S){const t=V5_TEMAS[v5TemaId(S)],st=document.documentElement.style;st.setProperty('--v5-felt',t.felt);st.setProperty('--v5-highlight',t.highlight);st.setProperty('--v5-accent',t.accent);st.setProperty('--v5-pattern',t.pattern);st.setProperty('--v5-back-image',v5VersoSvg(v5TemaId(S)));}
+const V5_TOALHAS={
+ imbituba:'pontinho_v5_toalha_imbituba.png',
+ porto:'pontinho_v5_toalha_porto.png',
+ laguna:'pontinho_v5_toalha_laguna.png',
+ viamao:'pontinho_v5_toalha_viamao.png',
+ vegas:'pontinho_v5_toalha_vegas.png'
+};
+function v5AplicarTema(S){const id=v5TemaId(S),t=V5_TEMAS[id],st=document.documentElement.style;st.setProperty('--v5-cloth-image','url("'+V5_TOALHAS[id]+'")');st.setProperty('--v5-felt',t.felt);st.setProperty('--v5-highlight',t.highlight);st.setProperty('--v5-accent',t.accent);st.setProperty('--v5-pattern',t.pattern);st.setProperty('--v5-back-image',v5VersoSvg(v5TemaId(S)));}
 function v5Opcoes(){return Object.entries(V5_TEMAS).map(([id,t])=>`<option value="${id}">${t.nome}</option>`).join('');}
 let mesaId=null, ref=null, cur=null, loaded=false, lastJSON='', listRows=[], lastList='';
 const sel=new Set();
