@@ -295,19 +295,19 @@ const V5_TEMAS={
  vegas:{nome:'Las Vegas / EUA',felt:'#513b84',highlight:'#a479e0',accent:'#ffcf6e',pattern:'repeating-linear-gradient(135deg,transparent 0 30px,rgba(255,211,111,.09) 31px 33px,transparent 34px 64px)'}
 };
 
+/* Versos originais do protótipo aprovado V5.1 */
+const V5_BACK_ART={
+ imbituba:{base:'#0b6976',edge:'#e9c776',symbol:'≈',accent:'#b8eef0'},
+ porto:{base:'#84263c',edge:'#e8bb75',symbol:'★',accent:'#f0b7a0'},
+ laguna:{base:'#16889a',edge:'#e7d1a1',symbol:'♦',accent:'#f8e6c1'},
+ viamao:{base:'#5c7b2a',edge:'#e9ce7c',symbol:'♣',accent:'#d9e8a2'},
+ vegas:{base:'#6321a0',edge:'#f7d36a',symbol:'✧',accent:'#f9b6ff'}
+};
 function v5VersoSvg(id){
- const t=V5_TEMAS[id]||V5_TEMAS.imbituba;
- const emblemas={
- imbituba:'<path d="M15 49 Q24 40 33 49 T51 49 M15 55 Q24 46 33 55 T51 55" fill="none" stroke-width="2.4"/><path d="M29 22 L37 22 L39 40 L27 40 Z M31 18 L35 18" fill="none" stroke-width="2"/>',
- porto:'<path d="M16 45 V31 H22 V25 H29 V38 H34 V19 H40 V31 H47 V45 Z" fill="none" stroke-width="2"/><path d="M15 52 H51 M20 55 H46" fill="none" stroke-width="2"/>',
- laguna:'<path d="M16 40 Q24 30 33 39 Q42 46 50 36 Q47 50 34 49 Q24 50 16 40 Z" fill="none" stroke-width="2.4"/><path d="M15 54 Q24 48 33 54 T51 54" fill="none" stroke-width="2"/>',
- viamao:'<path d="M33 19 V52 M33 22 L23 33 H43 Z M33 29 L18 42 H48 Z M33 36 L15 49 H51 Z" fill="none" stroke-width="2.2"/>',
- vegas:'<path d="M16 46 L23 28 L29 40 L33 17 L39 40 L45 28 L50 46 Z" fill="none" stroke-width="2"/><path d="M21 52 H45 M26 56 H40" fill="none" stroke-width="2"/>'
- };
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="66" height="94" viewBox="0 0 66 94"><rect width="66" height="94" rx="6" fill="'+t.felt+'"/><rect x="4" y="4" width="58" height="86" rx="4" fill="none" stroke="'+t.accent+'" stroke-width="2"/><rect x="8" y="8" width="50" height="78" rx="2" fill="none" stroke="'+t.highlight+'" stroke-width="1.4"/><g stroke="'+t.accent+'" stroke-linecap="round" stroke-linejoin="round">'+emblemas[id]+'</g><path d="M14 13 H23 M43 13 H52 M14 81 H23 M43 81 H52" stroke="'+t.accent+'" stroke-width="2"/><path d="M16 66 L33 59 L50 66 L33 73 Z" fill="none" stroke="'+t.highlight+'" stroke-width="1.5"/><circle cx="33" cy="66" r="3" fill="'+t.accent+'"/></svg>';
+ const c=V5_BACK_ART[id]||V5_BACK_ART.imbituba;
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="224" viewBox="0 0 160 224"><defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="2.5" fill="${c.accent}" opacity=".45"/></pattern></defs><rect width="160" height="224" rx="12" fill="${c.base}"/><rect x="8" y="8" width="144" height="208" rx="8" fill="url(#dots)" stroke="${c.edge}" stroke-width="5"/><rect x="17" y="17" width="126" height="190" rx="5" fill="none" stroke="${c.accent}" stroke-width="2" opacity=".85"/><path d="M80 28 L132 112 L80 196 L28 112 Z" fill="${c.accent}" opacity=".18" stroke="${c.edge}" stroke-width="3"/><text x="80" y="133" text-anchor="middle" font-size="78" font-weight="bold" font-family="Georgia,serif" fill="${c.edge}">${c.symbol}</text><circle cx="80" cy="35" r="5" fill="${c.edge}"/><circle cx="80" cy="189" r="5" fill="${c.edge}"/></svg>`;
  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
 }
-
 function v5TemaId(S){return S && Object.prototype.hasOwnProperty.call(V5_TEMAS,S.temaCidade)?S.temaCidade:'imbituba';}
 function v5AplicarTema(S){const t=V5_TEMAS[v5TemaId(S)],st=document.documentElement.style;st.setProperty('--v5-felt',t.felt);st.setProperty('--v5-highlight',t.highlight);st.setProperty('--v5-accent',t.accent);st.setProperty('--v5-pattern',t.pattern);st.setProperty('--v5-back-image',v5VersoSvg(v5TemaId(S)));}
 function v5Opcoes(){return Object.entries(V5_TEMAS).map(([id,t])=>`<option value="${id}">${t.nome}</option>`).join('');}
