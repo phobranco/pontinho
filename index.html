@@ -238,6 +238,18 @@ body.jogo .acoes-box:empty{display:none}
  body.jogo .acoes-box{max-height:110px;overflow:auto}
 }
 
+
+/* V5 - temas de mesa, exclusivamente visuais */
+:root{--v5-felt:#236c72;--v5-highlight:#63c9c4;--v5-accent:#e4c37d;--v5-pattern:repeating-linear-gradient(115deg,transparent 0 25px,rgba(255,255,255,.055) 26px 28px,transparent 29px 54px)}
+body.jogo .mesa2{background:var(--v5-pattern),linear-gradient(140deg,var(--v5-felt),color-mix(in srgb,var(--v5-felt),#102c30 28%));border-radius:15px}
+body.jogo .centro2{background:radial-gradient(ellipse,color-mix(in srgb,var(--v5-felt),#fff 12%),var(--v5-felt) 85%);border-color:var(--v5-accent)}
+body.jogo .card.verso,body.jogo .backs2 i{background:repeating-linear-gradient(45deg,var(--v5-highlight) 0 4px,var(--v5-felt) 4px 8px);border-color:var(--v5-accent)}
+body.jogo .vaga2{border-color:color-mix(in srgb,var(--v5-accent),transparent 30%)}
+body.jogo .rodape2{border-top-color:var(--v5-accent)}
+.v5-theme-field{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.v5-theme-field select{width:100%;padding:11px;background:#f9f6ee;color:#183c32;border:0;border-radius:8px;font-size:15px}
+.v5-theme-label{font-size:12px;color:#d5e8dc}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -263,6 +275,16 @@ try{ me=localStorage.getItem('pf_id'); if(!me){ me='p'+Math.random().toString(36
 catch(e){ me='p'+Math.random().toString(36).slice(2,10); }
 function savedName(){ try{ return localStorage.getItem('pf_nome')||''; }catch(e){ return ''; } }
 
+const V5_TEMAS={
+ imbituba:{nome:'Imbituba / SC',felt:'#23858b',highlight:'#6ed6d6',accent:'#f4d18a',pattern:'repeating-linear-gradient(115deg,transparent 0 25px,rgba(255,255,255,.065) 26px 28px,transparent 29px 54px)'},
+ porto:{nome:'Porto Alegre / RS',felt:'#853b50',highlight:'#d97878',accent:'#e7bc75',pattern:'repeating-linear-gradient(90deg,transparent 0 30px,rgba(255,209,147,.08) 31px 33px,transparent 34px 65px)'},
+ laguna:{nome:'Laguna / SC',felt:'#408d9c',highlight:'#e4cba5',accent:'#f5dda9',pattern:'repeating-radial-gradient(ellipse at 15% 110%,transparent 0 23px,rgba(255,255,255,.08) 24px 26px,transparent 27px 55px)'},
+ viamao:{nome:'Viamão / RS',felt:'#47794e',highlight:'#a3c77c',accent:'#e5cb8c',pattern:'repeating-linear-gradient(35deg,transparent 0 34px,rgba(216,241,176,.075) 35px 37px,transparent 38px 70px)'},
+ vegas:{nome:'Las Vegas / EUA',felt:'#513b84',highlight:'#a479e0',accent:'#ffcf6e',pattern:'repeating-linear-gradient(135deg,transparent 0 30px,rgba(255,211,111,.09) 31px 33px,transparent 34px 64px)'}
+};
+function v5TemaId(S){return S && Object.prototype.hasOwnProperty.call(V5_TEMAS,S.temaCidade)?S.temaCidade:'imbituba';}
+function v5AplicarTema(S){const t=V5_TEMAS[v5TemaId(S)],st=document.documentElement.style;st.setProperty('--v5-felt',t.felt);st.setProperty('--v5-highlight',t.highlight);st.setProperty('--v5-accent',t.accent);st.setProperty('--v5-pattern',t.pattern);}
+function v5Opcoes(){return Object.entries(V5_TEMAS).map(([id,t])=>`<option value="${id}">${t.nome}</option>`).join('');}
 let mesaId=null, ref=null, cur=null, loaded=false, lastJSON='', listRows=[], lastList='';
 const sel=new Set();
 let botBusy=false, tickN=0, menuAberto=false, placarVisto=0;
@@ -1053,7 +1075,7 @@ function route(){
 async function criarMesa(){
   const name=($('#mn').value||'').trim().slice(0,30)||'Mesa da família';
   const id='m'+Math.random().toString(36).slice(2,8);
-  const S0=newTableState(name); S0.owner=me;
+  const S0=newTableState(name); S0.owner=me; S0.temaCidade=V5_TEMAS[$('#v5-cidade')?.value] ? $('#v5-cidade').value : 'imbituba';
   try{ await makeRef(id).set(S0); go(id); }
   catch(e){ toast('Não foi possível criar a mesa.'); }
 }
@@ -1088,7 +1110,7 @@ function renderList(){
   const st={lobby:'aguardando jogadores',playing:'em jogo',fim:'entre rodadas',ended:'encerrada'};
   let h='<div class="panel"><b>Mesas abertas</b>';
   h+= rows.length ? rows.map(r=>`<div class="pl"><span>${esc(r.data.name||'Mesa')} · ${r.data.players.length}/6 · ${st[r.data.status]||''}</span><button class="small" onclick="go('${r.id}')">Entrar</button></div>`).join('') : '<div>Nenhuma mesa ainda.</div>';
-  h+='</div><div class="panel"><b>Criar mesa nova</b><p><input id="mn" maxlength="30" placeholder="Nome da mesa"> <button onclick="criarMesa()">Criar</button></p></div>';
+  h+='</div><div class="panel"><b>Criar mesa nova</b><p><input id="mn" maxlength="30" placeholder="Nome da mesa"></p><label class="v5-theme-field"><span class="v5-theme-label">Cidade / tema da mesa (definido antes da partida)</span><select id="v5-cidade">'+v5Opcoes()+'</select></label><p><button onclick="criarMesa()">Criar mesa</button></p></div>';
   $('#app').innerHTML=h;
 }
 function render(){
@@ -1098,6 +1120,7 @@ function render(){
   const nm=$('#nm')?.value;
   const ajOpen=$('#ajuste')?.open;
   const S=cur, i=meIdx(S);
+  v5AplicarTema(S);
   document.body.classList.toggle('jogo', S.status!=='lobby');
   if(S.status==='lobby') renderLobby(S,i); else renderGame(S,i);
   if(nm!==undefined && $('#nm')) $('#nm').value=nm;
@@ -1105,7 +1128,7 @@ function render(){
   else if($('#nm')) $('#nm').value=savedName();
 }
 function renderLobby(S,i){
-  let h=`<div class="panel"><b>${esc(S.name||'Mesa')} (${S.players.length}/6)</b>`;
+  let h=`<div class="panel"><b>${esc(S.name||'Mesa')} (${S.players.length}/6)</b><div class="v5-theme-label">Tema: ${esc(V5_TEMAS[v5TemaId(S)].nome)} · escolhido na criação</div>`;
   h+=S.players.map(p=>`<div class="pl"><span>${esc(p.name)}${p.dc?' 📶 caiu':''}</span>${(p.bot&&canHost(S))?`<button class="small" onclick="removeBot('${p.id}')">remover</button>`:''}</div>`).join('')||'<div>Ninguém entrou ainda.</div>';
   h+='</div>';
   if(S.notice) h+=`<div class="panel">${esc(S.notice)}</div>`;
