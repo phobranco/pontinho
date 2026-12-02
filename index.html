@@ -516,6 +516,17 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+
+/* V6.6 — jogos baixados do próprio jogador em leque, iguais aos adversários */
+@media (orientation:portrait){
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan.aberto .card{
+  margin-left:calc(clamp(34px,8.5vw,44px)*-.42)!important;
+ }
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan.aberto .card:first-child{
+  margin-left:0!important;
+ }
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
