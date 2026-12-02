@@ -1220,6 +1220,30 @@ async function criarMesa(){
   try{ await makeRef(id).set(S0); go(id); }
   catch(e){ console.error('Erro ao criar mesa:',e); toast('Não foi possível criar a mesa: '+String(e?.message||e).slice(0,160)); }
 }
+/* Ferramenta temporária de desenvolvimento: limpar apenas mesas deste dispositivo. */
+async function encerrarMinhasMesasTeste(){
+ const owned=listRows.filter(r=>r.data && Array.isArray(r.data.players) && r.data.owner===me && !String(r.id).startsWith('hb:'));
+ if(!owned.length){alert('Não há mesas criadas por este dispositivo para encerrar.');return;}
+ if(!confirm('ENCERRAR '+owned.length+' MESA(S) DE TESTE? Todas as partidas e pontuações dessas mesas serão apagadas permanentemente.'))return;
+ const code=prompt('Para confirmar, digite ENCERRAR:');
+ if(code!=='ENCERRAR')return;
+ let ok=0,failed=0;
+ for(const row of owned){
+  try{
+   const id=encodeURIComponent(row.id);
+   const check=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${id}&select=id,data`,{headers:SBH,cache:'no-store'});
+   if(!check.ok)throw Error('Falha ao verificar a mesa');
+   const current=await check.json();
+   if(current.length!==1 || current[0].data?.owner!==me){failed++;continue;}
+   const resp=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${id}`,{method:'DELETE',headers:{...SBH,Prefer:'return=representation'}});
+   if(!resp.ok)throw Error('Exclusão não autorizada');
+   const deleted=await resp.json();
+   if(Array.isArray(deleted)&&deleted.some(x=>x.id===row.id))ok++;else failed++;
+  }catch(e){console.warn('Falha ao excluir mesa de teste',row.id,e);failed++;}
+ }
+ lastList='';await refreshList();
+ alert(ok+' mesa(s) encerrada(s).'+(failed?' '+failed+' não puderam ser removidas.':''));
+}
 async function refreshList(){
   try{
     const r=await fetch(`${SB_URL}/rest/v1/mesas?select=id,data&id=not.like.hb:*`,{headers:SBH,cache:'no-store'});
@@ -1251,6 +1275,7 @@ function renderList(){
   const st={lobby:'aguardando jogadores',playing:'em jogo',fim:'entre rodadas',ended:'encerrada'};
   let h='<div class="panel"><b>Mesas abertas</b>';
   h+= rows.length ? rows.map(r=>`<div class="pl"><span>${esc(r.data.name||'Mesa')} · ${r.data.players.length}/6 · ${st[r.data.status]||''}</span><button class="small" onclick="go('${r.id}')">Entrar</button></div>`).join('') : '<div>Nenhuma mesa ainda.</div>';
+  if(rows.some(r=>r.data.owner===me))h+='<div class="panel" style="border:1px solid #b75b5b;margin-top:12px"><b>Ferramentas de teste</b><p><button class="alt" onclick="encerrarMinhasMesasTeste()">Encerrar todas as minhas mesas de teste</button></p><small>Exclui somente mesas criadas neste dispositivo. Disponível durante a fase de testes.</small></div>';
   h+='</div><div class="panel"><b>Criar mesa nova</b><p><input id="mn" maxlength="30" placeholder="Nome da mesa"></p><label class="v5-theme-field"><span class="v5-theme-label">Cidade / tema da mesa (definido antes da partida)</span><select id="v5-cidade">'+v5Opcoes()+'</select></label><p><button onclick="criarMesa()">Criar mesa</button></p></div>';
   $('#app').innerHTML=h;
 }
