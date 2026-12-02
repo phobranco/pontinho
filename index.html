@@ -323,6 +323,7 @@ body.jogo .vaga2:not(.vazia) .fan-btns{flex-shrink:0}
 }
 
 </style>
+<link rel="stylesheet" href="./layout-v6.css?v=1">
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -1267,7 +1268,14 @@ function renderGame(S,i){
 
   const n=S.players.length;
   const base=i>=0?i:0;
-  const AREA=['eu','topo','esq1','dir1','esq2','dir2'];
+  const AREA_BY_COUNT={
+ 2:['eu','topo'],
+ 3:['eu','esq1','dir1'],
+ 4:['eu','dir2','topo','esq2'],
+ 5:['eu','dir2','dir1','topo','esq2'],
+ 6:['eu','dir2','dir1','topo','esq1','esq2']
+ };
+ const AREA=AREA_BY_COUNT[n]||AREA_BY_COUNT[6];
   const proxBtn=(S.status==='fim' && S.players.filter(p=>p.score>0).length>=2) ? '<button class="prox2" onclick="nextRound()">Próxima ▶</button>' : '';
 
   let h='<div class="jogo-wrap">';
@@ -1276,7 +1284,7 @@ function renderGame(S,i){
   if(!P && S.players.length<6) h+=`<div class="entrar2"><input id="nm" maxlength="20" placeholder="Seu nome"> <button onclick="join()">Entrar nesta mesa</button></div>`;
 
   // ----- mesa em áreas fixas -----
-  h+='<main class="mesa2">';
+  h+=`<main class="mesa2 n-${n}">`;
   for(let d=0; d<n; d++){
     const k=(base+d)%n;
     const p=S.players[k];
