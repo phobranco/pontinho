@@ -303,6 +303,25 @@ body.jogo .vaga2:not(.vazia) .fan-btns{flex-shrink:0}
  body.jogo .vaga2:not(.vazia) .fan .card{width:24px;height:33px}
 }
 
+
+/* V5.5 — mesa vertical compacta, monte central, mão e ações acessíveis */
+@media (orientation:portrait) {
+ body.jogo .jogo-wrap{height:calc(100dvh - 52px);min-height:0;display:flex;flex-direction:column}
+ body.jogo .mesa2{
+   flex:1 1 auto;min-height:210px;max-height:none;
+   grid-template-columns:minmax(0,1fr) minmax(90px,1.2fr) minmax(0,1fr);
+   grid-template-rows:minmax(42px,auto) minmax(0,1fr) minmax(0,1fr) minmax(40px,auto);
+   grid-template-areas:". topo ." "esq1 centro dir1" "esq2 centro dir2" ". eu .";
+   background-size:cover,contain;
+   background-position:center,center;
+ }
+ body.jogo .mesa2 .centro2{grid-area:centro;align-self:center;justify-self:center;margin:auto}
+ body.jogo .rodape2{flex:0 0 auto;max-height:42dvh;overflow-y:auto;overscroll-behavior:contain}
+ body.jogo .mao2 #hand{flex-wrap:nowrap;overflow-x:auto;overflow-y:visible;padding:8px 3px 4px;justify-content:safe flex-start}
+ body.jogo .mao2 #hand .card{flex:0 0 auto}
+ body.jogo .acoes-box{display:flex;flex-wrap:wrap}
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
