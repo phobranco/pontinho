@@ -1119,14 +1119,14 @@ async function criarMesa(){
   const id='m'+Math.random().toString(36).slice(2,8);
   const S0=newTableState(name); S0.owner=me; S0.temaCidade=V5_TEMAS[$('#v5-cidade')?.value] ? $('#v5-cidade').value : 'imbituba';
   try{ await makeRef(id).set(S0); go(id); }
-  catch(e){ toast('Não foi possível criar a mesa.'); }
+  catch(e){ console.error('Erro ao criar mesa:',e); toast('Não foi possível criar a mesa: '+String(e?.message||e).slice(0,160)); }
 }
 async function refreshList(){
   try{
     const r=await fetch(`${SB_URL}/rest/v1/mesas?select=id,data&id=not.like.hb:*`,{headers:SBH,cache:'no-store'});
     if(!r.ok) return;
     const rows=await r.json(); const txt=JSON.stringify(rows);
-    if(txt!==lastList){ lastList=txt; listRows=rows; if(!mesaId) renderList(); }
+    if(txt!==lastList){ lastList=txt; listRows=rows; if(!mesaId){ const name=$('#mn')?.value, city=$('#v5-cidade')?.value, active=document.activeElement?.id; renderList(); if(name!==undefined && $('#mn')) $('#mn').value=name; if(city && $('#v5-cidade')) $('#v5-cidade').value=city; if(active==='mn' && $('#mn')) $('#mn').focus(); } }
   }catch(e){}
 }
 async function poll(){
