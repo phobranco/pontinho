@@ -504,6 +504,18 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  body.jogo .mesa2 .vaga2 .fan{max-width:none!important}
 }
 
+
+/* V6.5 — centralizar a mão sem perder rolagem quando houver muitas cartas */
+@media (orientation:portrait){
+ body.jogo .mao2 #hand{
+  justify-content:safe center!important;
+  width:100%!important;
+  min-width:0!important;
+  overflow-x:auto!important;
+  overflow-y:visible!important;
+ }
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
