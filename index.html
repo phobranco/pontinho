@@ -444,6 +444,50 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+
+/* V6.3 — posições físicas explícitas e toalha contínua */
+@media (orientation:portrait){
+ body.jogo .mesa2,
+ body.jogo .mesa2.n-2{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:minmax(0,1fr) 132px minmax(0,1fr)!important;
+  grid-template-areas:none!important;
+  align-items:stretch!important;
+  justify-items:stretch!important;
+  background-color:#073b43!important;
+  background-image:linear-gradient(rgba(0,38,43,.32),rgba(0,38,43,.32)),var(--v5-cloth-image)!important;
+  background-position:center center!important;
+  background-size:100% 100%!important;
+  background-repeat:no-repeat!important;
+ }
+ body.jogo .mesa2 .lugar2{
+  grid-area:auto!important;position:relative!important;
+  width:auto!important;height:auto!important;
+  min-height:0!important;min-width:0!important;
+  max-width:100%!important;max-height:100%!important;
+  background:rgba(0,30,39,.10)!important;
+  z-index:1!important;overflow:hidden!important;
+ }
+ body.jogo .mesa2 .lugar2.esq1{grid-column:1!important;grid-row:1!important}
+ body.jogo .mesa2 .lugar2.topo{grid-column:2!important;grid-row:1!important}
+ body.jogo .mesa2 .lugar2.dir1{grid-column:3!important;grid-row:1!important}
+ body.jogo .mesa2 .lugar2.esq2{grid-column:1!important;grid-row:3!important}
+ body.jogo .mesa2 .lugar2.eu{grid-column:2!important;grid-row:3!important}
+ body.jogo .mesa2 .lugar2.dir2{grid-column:3!important;grid-row:3!important}
+ body.jogo .mesa2 .centro2{
+  grid-area:auto!important;grid-column:1 / -1!important;grid-row:2!important;
+  position:relative!important;top:auto!important;left:auto!important;
+  transform:none!important;align-self:center!important;justify-self:center!important;
+  z-index:5!important;max-width:calc(100% - 12px)!important;
+  margin:0!important;box-shadow:0 4px 18px rgba(0,0,0,.45)!important;
+  background:rgba(2,42,52,.98)!important;
+  border:3px solid #e3c374!important;
+ }
+ body.jogo .mesa2 .centro2 .pilha2{position:relative!important;z-index:6!important}
+ body.jogo .mesa2 .vaga2{background:transparent!important}
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
