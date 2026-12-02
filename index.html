@@ -603,6 +603,68 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+
+/* V6.9 — configuração aprovada no Editor Visual vertical v1 (2026-12-02)
+   border:4 radius:12 player-card:35 overlap:17 pile-card:60
+   center-gap:13 hand-card:33 gap:5 tint:34 */
+@media (orientation:portrait){
+ body.jogo .mesa2,
+ body.jogo .mesa2.n-2{
+  gap:5px!important;
+  padding:5px!important;
+  border-width:4px!important;
+  border-radius:12px!important;
+  background-image:linear-gradient(rgba(0,38,43,.34),rgba(0,38,43,.34)),var(--v5-cloth-image)!important;
+  background-size:100% 100%!important;
+  background-position:center center!important;
+ }
+ body.jogo .mesa2 .lugar2{
+  border-width:4px!important;
+  border-radius:12px!important;
+ }
+ body.jogo .mesa2 .vaga2 .fan .card,
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan .card{
+  width:35px!important;
+  height:48.3px!important;
+  margin-left:-17px!important;
+ }
+ body.jogo .mesa2 .vaga2 .fan .card:first-child,
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan .card:first-child{
+  margin-left:0!important;
+ }
+ body.jogo .mesa2 .vaga2 .fan.aberto .card{
+  margin-left:-17px!important;
+ }
+ body.jogo .mesa2 .vaga2 .fan.aberto .card:first-child{
+  margin-left:0!important;
+ }
+ body.jogo .mesa2 .centro2{
+  gap:13px!important;
+  border-width:4px!important;
+  border-radius:12px!important;
+ }
+ body.jogo .mesa2 .centro2 .card,
+ body.jogo .mesa2 .centro2 .v5-back{
+  width:60px!important;
+  height:82.2px!important;
+ }
+ body.jogo .mao2 #hand{
+  --mao-card-w:33px;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  gap:5px!important;
+  justify-content:safe center!important;
+  width:100%!important;
+  overflow-x:auto!important;
+ }
+ body.jogo .mao2 #hand .card{
+  width:33px!important;
+  height:46.2px!important;
+  flex:0 0 33px!important;
+  margin:0!important;
+ }
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
