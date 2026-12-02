@@ -488,6 +488,22 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  body.jogo .mesa2 .vaga2{background:transparent!important}
 }
 
+
+/* V6.4 — jogos baixados mais legíveis, sem aumentar as cartas da mão */
+@media (orientation:portrait){
+ body.jogo .mesa2 .vaga2 .fan .card{
+  width:clamp(34px,8.5vw,44px)!important;
+  height:calc(clamp(34px,8.5vw,44px)*1.38)!important;
+  font-size:12px!important;
+  flex-shrink:0!important;
+ }
+ body.jogo .mesa2 .vaga2 .fan .card span{font-size:9px!important}
+ body.jogo .mesa2 .vaga2 .fan.aberto .card{margin-left:1px!important}
+ body.jogo .mesa2 .vaga2 .fan:not(.aberto) .card{margin-left:calc(clamp(34px,8.5vw,44px)*-.42)!important}
+ body.jogo .mesa2 .vaga2 .fan .card:first-child{margin-left:0!important}
+ body.jogo .mesa2 .vaga2 .fan{max-width:none!important}
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
