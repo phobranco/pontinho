@@ -527,6 +527,26 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+
+/* V6.7 — os jogos baixados do jogador usam o mesmo leque fechado dos demais */
+@media (orientation:portrait){
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  justify-content:flex-start!important;
+  gap:0!important;
+  width:max-content!important;
+  min-width:0!important;
+ }
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan .card{
+  margin:0 0 0 -16px!important;
+  flex:0 0 auto!important;
+ }
+ body.jogo .mesa2 .lugar2.eu .vaga2 .fan .card:first-child{
+  margin-left:0!important;
+ }
+}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -1523,7 +1543,7 @@ function renderGame(S,i){
     const qtd=p.hand.length;
     const backs = (k!==i) ? `<div class="backs2">${'<i></i>'.repeat(Math.min(qtd,9))}<span>${qtd}</span></div>` : '';
     const fans=meus.map(({m,mi})=>{
-      const aberto=(k===i)||expandidos.has(mi);
+      const aberto=(k!==i)&&expandidos.has(mi);
       const toque=(k===i)?'':` onclick="toggleFan(${mi})"`;
       return `<div class="fan ${aberto?'aberto':''}"${toque}>${m.items.map(it=>cardHTML(it.c)).join('')}</div><div class="fan-btns">${btnsFor(m,mi)}</div>`;
     }).join('');
