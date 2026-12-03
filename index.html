@@ -732,7 +732,7 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
   display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
   justify-content:safe center!important;align-items:center!important;
   box-sizing:border-box!important;width:100%!important;max-width:100%!important;
-  gap:7px!important;padding:8px 8px 11px!important;
+  gap:2px!important;padding:8px 5px 11px!important;
   overflow-x:auto!important;overflow-y:hidden!important;
   scroll-behavior:smooth!important;scrollbar-width:thin!important;
   overscroll-behavior-x:contain!important;
@@ -741,9 +741,10 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
  body.jogo .rodape2 .mao2 #hand .card,
  body.jogo .rodape2 .mao2 #hand .card.img{
-  flex:0 0 48px!important;width:48px!important;
-  min-width:48px!important;max-width:48px!important;
-  height:67px!important;min-height:67px!important;
+  --hand-w:48px;
+  flex:0 0 var(--hand-w)!important;width:var(--hand-w)!important;
+  min-width:var(--hand-w)!important;max-width:var(--hand-w)!important;
+  height:calc(var(--hand-w) * 1.4)!important;min-height:calc(var(--hand-w) * 1.4)!important;
   margin:0!important;position:relative!important;
   transform:none;
  }
@@ -754,6 +755,15 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
   display:block!important;width:100%!important;height:100%!important;
   object-fit:fill!important;
  }
+}
+
+/* V6.13 — ajustar as cartas à largura real para exibir até 10 sem rolagem */
+@media (orientation:portrait){
+ body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(7)){--hand-w:min(48px,calc((100vw - 36px)/7))}
+ body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(8)){--hand-w:min(48px,calc((100vw - 36px)/8))}
+ body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(9)){--hand-w:min(48px,calc((100vw - 36px)/9))}
+ body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(10)){--hand-w:min(48px,calc((100vw - 36px)/10))}
+ body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(11)){--hand-w:48px}
 }
 
 </style>
