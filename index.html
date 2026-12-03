@@ -776,6 +776,19 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+/* Menu modular v1: não altera a mesa ou as cartas da V6.14 */
+.pont-menu{max-height:min(88dvh,760px);overflow-y:auto;overscroll-behavior:contain}
+.pont-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+.pont-tabs button{flex:1 1 90px;min-height:38px}
+.pont-tabs .pont-active{outline:2px solid #dfbd78}
+.pont-frases{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pont-frases button{flex:1 1 130px;white-space:normal;line-height:1.25;min-height:40px}
+.pont-chat{max-height:160px;overflow-y:auto}
+.pont-menu textarea{box-sizing:border-box;width:100%;margin:7px 0;min-height:64px}
+.pont-audio{display:flex;flex-direction:column;gap:9px}
+.pont-audio label{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid #ffffff25;border-radius:8px}
+.pont-audio input{width:20px;height:20px;flex:none}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -836,6 +849,56 @@ let mesaId=null, ref=null, cur=null, loaded=false, lastJSON='', listRows=[], las
 const sel=new Set();
 let botBusy=false, tickN=0, menuAberto=false, placarVisto=0;
 function abrirMenu(v){ menuAberto=v; render(); }
+function menuTab(t){ pontMenuTab=t; render(); }
+let pontMenuTab='mensagens';
+const PONT_QUICK=[
+ 'Solta minha carta!','Tô só por uma!','Tô pifado!','Quem tá segurando meu jogo?',
+ 'Essa carta é minha!','Agora eu bato!','Não me entrega essa carta!',
+ 'Eu tinha 99 pontos e eles sumiram tão rápido que nem vi!',
+ 'Que mão horrível!','Essa rodada é minha!'
+];
+const PONT_AUDIO=[
+ ['msg','Mensagens dos jogadores'],['discard','Cartas descartadas'],
+ ['louca','Avisos da louca'],['turn','Minha vez de jogar'],
+ ['round','Fim de rodada e pontuação'],['draw','Compra de cartas'],
+ ['meld','Jogos baixados']
+];
+function pontPref(k,defaultOn=true){
+ try{const v=localStorage.getItem('pont_audio_'+k);return v===null?defaultOn:v==='1';}
+ catch(e){return defaultOn;}
+}
+function pontSetPref(k,v){try{localStorage.setItem('pont_audio_'+k,v?'1':'0');}catch(e){}}
+function pontAudioEnabled(k){return pontPref('master')&&pontPref(k,!['draw','meld'].includes(k));}
+function pontAudioMenu(){
+ return '<div class="pont-audio"><h3>Som e voz</h3><p>Preferências apenas deste aparelho.</p>'+
+ '<label><input type="checkbox" '+(pontPref('master')?'checked':'')+' onchange="pontSetPref(\'master\',this.checked)"> Ativar áudio</label>'+
+ '<label><input type="checkbox" '+(pref('som')?'checked':'')+' onchange="setPref(\'som\',this.checked)"> Efeitos sonoros</label>'+
+ PONT_AUDIO.map(([k,n])=>'<label><input type="checkbox" '+(pontPref(k,!['draw','meld'].includes(k))?'checked':'')+' onchange="pontSetPref(\''+k+'\',this.checked)"> '+n+'</label>').join('')+
+ '<button class="alt" onclick="falar(\'Pontinho Família, teste de voz.\')">Testar voz</button></div>';
+}
+function pontMensagensMenu(S,P){
+ return '<h3>Mensagens da mesa</h3><div class="log pont-chat">'+
+ (S.msgs||[]).slice(-12).map(m=>'<div><b>'+esc(m.n)+':</b> '+esc(m.t)+'</div>').join('')+
+ '</div>'+(P?'<div class="pont-frases">'+PONT_QUICK.map((q,k)=>'<button class="small alt" onclick="pontSayQuick('+k+')">'+esc(q)+'</button>').join('')+
+ '</div><textarea id="pont-msg-text" maxlength="120" rows="2" placeholder="Escreva uma frase (até 120 caracteres)"></textarea>'+
+ '<button onclick="pontSayCustom()">Enviar mensagem</button>':'<p>Entre na mesa para enviar mensagens.</p>');
+}
+function pontSayQuick(k){if(PONT_QUICK[k])say(PONT_QUICK[k]);}
+function pontSayCustom(){
+ const text=($('#pont-msg-text')?.value||'').trim().slice(0,120);
+ if(!text)return toast('Escreva uma mensagem.');
+ say(text);
+}
+let pontLastMsg=null,pontMsgRoom=null;
+function pontProcessMessages(S){
+ const msgs=S.msgs||[];
+ if(pontMsgRoom!==mesaId){pontMsgRoom=mesaId;pontLastMsg=msgs.length?msgs[msgs.length-1].id||null:null;return;}
+ const unseen=pontLastMsg===null?[]:msgs.slice(Math.max(0,msgs.findIndex(m=>m.id===pontLastMsg)+1));
+ if(msgs.length)pontLastMsg=msgs[msgs.length-1].id||null;
+ if(!pontAudioEnabled('msg'))return;
+ unseen.filter(m=>m.id).slice(-2).forEach(m=>falar(m.n+' diz: '+m.t));
+}
+
 const expandidos=new Set();
 function toggleFan(mi){ if(expandidos.has(mi)) expandidos.delete(mi); else expandidos.add(mi); render(); }
 
@@ -1561,7 +1624,15 @@ function doSwap(mi){ doAct((S,i)=>{ const ids=[...sel]; if(ids.length!==1) retur
 function doDevolverCoringa(){ doAct((S,i)=>devolverCoringa(S,i)); }
 function doDevolver(){ doAct((S,i)=>devolverLixo(S,i)); }
 function doDiscard(){ doAct((S,i)=>{ const ids=[...sel]; if(ids.length!==1) return 'Selecione uma carta para descartar.'; return discard(S,i,ids[0]); }); }
-function say(text){ doAct((S,i)=>{ S.msgs=(S.msgs||[]).slice(-29).concat({n:S.players[i].name,t:text}); }); }
+function say(text){
+ const t=String(text||'').trim().slice(0,120);
+ if(!t)return;
+ doAct((S,i)=>{
+  const last=(S.msgs||[]).slice(-1)[0];
+  if(last&&last.by===me&&Date.now()-(last.ts||0)<2500)return 'Aguarde um instante para enviar outra mensagem.';
+  S.msgs=(S.msgs||[]).slice(-29).concat({id:'msg-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),by:me,ts:Date.now(),n:S.players[i].name,t});
+ });
+}
 function sayQuick(k){ say(QUICK[k]); }
 function sayFromSelect(){ const v=$('#frase').value; if(v==='') return toast('Escolha uma mensagem.'); say(QUICK[+v]); }
 
@@ -1614,7 +1685,7 @@ function go(id){ location.hash = id ? '#'+id : ''; }
 function route(){
   const id=(location.hash||'').slice(1)||null;
   if(id===mesaId) return;
-  mesaId=id; cur=null; loaded=false; lastJSON=''; sel.clear(); botBusy=false; ultimoLog=null; ultimoCL=null; placarVisto=0;
+  mesaId=id; cur=null; loaded=false; lastJSON=''; sel.clear(); botBusy=false; ultimoLog=null; ultimoCL=null; placarVisto=0; pontMsgRoom=null; pontLastMsg=null;
   ref = id ? makeRef(id) : null;
   render();
   poll();
@@ -1664,7 +1735,7 @@ async function poll(){
     const v=await ref.get();
     loaded=true;
     const txt=JSON.stringify(v);
-    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur) reagir(cur); render(); scheduleBot(); }
+    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);} render(); scheduleBot(); }
   }catch(e){}
 }
 setInterval(async()=>{
@@ -1803,19 +1874,20 @@ function renderGame(S,i){
   }
   h+='</div>';
 
-  // ----- menu (mensagens, ajustes e ações da mesa) -----
+  // ----- menu modular: mensagens, áudio e opções existentes -----
   if(menuAberto){
-    h+=`<div class="menu-overlay" onclick="if(event.target===this) abrirMenu(false)"><div class="menu-box"><div class="menu-head"><b>Menu</b><button class="alt small" onclick="abrirMenu(false)">Fechar</button></div>`;
-    if(P) h+=`<button onclick="abrirMenu(false);toggleEspera()">${P.espera?'Voltar para a próxima rodada':'Ficar de fora da próxima rodada'}</button>`;
-    if(P && S.status==='fim' && P.score===0 && S.players.some(p=>p.score>0)) h+=`<button onclick="abrirMenu(false);rejoin()">Voltar à partida (${Math.min(...S.players.filter(p=>p.score>0).map(p=>p.score))} pontos)</button>`;
-    if(P) h+=`<button class="alt" onclick="abrirMenu(false);leaveTable()">Sair da mesa</button>`;
-    if(canHost(S)) h+=`<button class="alt" onclick="abrirMenu(false);endMatch()">Encerrar partida</button>`;
-    h+=`<button class="alt" onclick="abrirMenu(false);go('')">← Lista de mesas</button>`;
-    h+=`<details class="panel"><summary><b>Mensagens</b> <small>(${(S.msgs||[]).length})</small></summary><div class="log" style="margin:6px 0">${(S.msgs||[]).slice(-12).map(m=>`<div><b>${esc(m.n)}:</b> ${esc(m.t)}</div>`).join('')||'Sem mensagens.'}</div>`;
-    if(P) h+=`<div><select id="frase" class="msg-select"><option value="">Escolher mensagem...</option>${QUICK.map((q,k)=>`<option value="${k}">${esc(q)}</option>`).join('')}</select> <button class="small" onclick="sayFromSelect()">Enviar</button></div>`;
-    h+='</details>';
-    h+=painelLayout();
-    if(canHost(S) || (cur && cur.owner===me)) {}
+    h+=`<div class="menu-overlay" onclick="if(event.target===this) abrirMenu(false)"><div class="menu-box pont-menu"><div class="menu-head"><b>Menu do Pontinho</b><button class="alt small" onclick="abrirMenu(false)">Fechar</button></div>`;
+    h+='<nav class="pont-tabs">'+[['mensagens','💬 Mensagens'],['audio','🔊 Som e voz'],['partida','⚙️ Partida']].map(([k,n])=>'<button class="small '+(pontMenuTab===k?'pont-active':'alt')+'" onclick="menuTab(\''+k+'\')">'+n+'</button>').join('')+'</nav>';
+    if(pontMenuTab==='mensagens')h+=pontMensagensMenu(S,P);
+    else if(pontMenuTab==='audio')h+=pontAudioMenu();
+    else{
+      if(P) h+=`<button onclick="abrirMenu(false);toggleEspera()">${P.espera?'Voltar para a próxima rodada':'Ficar de fora da próxima rodada'}</button>`;
+      if(P && S.status==='fim' && P.score===0 && S.players.some(p=>p.score>0)) h+=`<button onclick="abrirMenu(false);rejoin()">Voltar à partida (${Math.min(...S.players.filter(p=>p.score>0).map(p=>p.score))} pontos)</button>`;
+      if(P) h+=`<button class="alt" onclick="abrirMenu(false);leaveTable()">Sair da mesa</button>`;
+      if(canHost(S)) h+=`<button class="alt" onclick="abrirMenu(false);endMatch()">Encerrar partida</button>`;
+      h+=`<button class="alt" onclick="abrirMenu(false);go('')">← Lista de mesas</button>`;
+      h+=painelLayout();
+    }
     h+='</div></div>';
   }
   h+=popupPlacar(S);
@@ -1954,7 +2026,7 @@ const SONS={
   bater:()=>[523,659,784,1047].forEach((f,k)=>tom(f,k*0.09,0.25,0.15)),
   louca:()=>[880,1175,988,1319].forEach((f,k)=>tom(f,k*0.07,0.2,0.14))
 };
-function tocarSom(nome){ if(pref('som') && SONS[nome]) SONS[nome](); }
+function tocarSom(nome){ if(pontPref('master') && pref('som') && SONS[nome]) SONS[nome](); }
 function falar(t){
   if(!('speechSynthesis' in window)) return;
   try{
@@ -1979,9 +2051,12 @@ function reagir(S){
     else if(/baixou|encaixou|retirou/.test(t)) tocarSom('baixar');
     else if(/comprou|pegou o lixo/.test(t)) tocarSom('comprar');
     else if(/descartou/.test(t)) tocarSom('descartar');
-    if(pref('voz') && /começou|venceu|bateu|LOUCA|saiu da mesa|entrou na mesa|devolveu o coringa/.test(t)) falar(t);
+    if(pref('voz') && pontPref('master')){
+      const category=/LOUCA/.test(t)?'louca':/descartou/.test(t)?'discard':/baixou|encaixou/.test(t)?'meld':/comprou|pegou o lixo/.test(t)?'draw':/começou|venceu|bateu/.test(t)?'round':'turn';
+      if(pontAudioEnabled(category))falar(t);
+    }
   });
-  if(S.comLicenca && S.comLicenca!==ultimoCL && pref('voz')) falar('Com licença! '+S.comLicenca+' bateu na abertura.');
+  if(S.comLicenca && S.comLicenca!==ultimoCL && pref('voz') && pontAudioEnabled('round')) falar('Com licença! '+S.comLicenca+' bateu na abertura.');
   ultimoCL=S.comLicenca||null;
 }
 document.addEventListener('pointerdown', audioOk, {once:true});
