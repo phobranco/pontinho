@@ -741,8 +741,7 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
  body.jogo .rodape2 .mao2 #hand .card,
  body.jogo .rodape2 .mao2 #hand .card.img{
-  --hand-w:48px;
-  flex:0 0 var(--hand-w)!important;width:var(--hand-w)!important;
+  flex:0 0 var(--hand-w,48px)!important;width:var(--hand-w)!important;
   min-width:var(--hand-w)!important;max-width:var(--hand-w)!important;
   height:calc(var(--hand-w) * 1.4)!important;min-height:calc(var(--hand-w) * 1.4)!important;
   margin:0!important;position:relative!important;
@@ -757,13 +756,24 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
-/* V6.13 — ajustar as cartas à largura real para exibir até 10 sem rolagem */
+/* V6.14 — até dez cartas sempre visíveis; largura calculada pela área real */
 @media (orientation:portrait){
- body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(7)){--hand-w:min(48px,calc((100vw - 36px)/7))}
- body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(8)){--hand-w:min(48px,calc((100vw - 36px)/8))}
- body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(9)){--hand-w:min(48px,calc((100vw - 36px)/9))}
- body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(10)){--hand-w:min(48px,calc((100vw - 36px)/10))}
- body.jogo .rodape2 .mao2 #hand:has(> .card:nth-child(11)){--hand-w:48px}
+ body.jogo .rodape2 .mao2 #hand{
+  gap:2px!important;
+  padding:7px 4px 9px!important;
+  overflow-x:hidden!important;
+  touch-action:auto!important;
+  justify-content:center!important;
+ }
+ body.jogo .rodape2 .mao2 #hand[data-many="true"]{
+  overflow-x:auto!important;
+  justify-content:safe center!important;
+  touch-action:pan-x!important;
+ }
+ body.jogo .rodape2 .mao2 #hand .card{
+  box-sizing:border-box!important;
+  flex-shrink:0!important;
+ }
 }
 
 </style>
@@ -1810,7 +1820,7 @@ function renderGame(S,i){
   }
   h+=popupPlacar(S);
   $('#app').innerHTML=h;
-  requestAnimationFrame(v6FitFans);
+  requestAnimationFrame(()=>{v6FitFans();v6FitHand();});
 }
 
 /* V6.11: calcula a sobreposição pelo espaço REAL de cada área, sem cortar cartas. */
@@ -1832,7 +1842,21 @@ function v6FitFans(){
   fan.style.setProperty('--v6-fan-overlap',overlap+'px');
  });
 }
-window.addEventListener('resize',()=>requestAnimationFrame(v6FitFans),{passive:true});
+window.addEventListener('resize',()=>requestAnimationFrame(()=>{v6FitFans();v6FitHand();}),{passive:true});
+
+
+/* V6.14: mão completa sem rolagem até 10 cartas; reajusta após render e resize */
+function v6FitHand(){
+ const hand=document.querySelector('body.jogo .rodape2 .mao2 #hand');
+ if(!hand)return;
+ const n=hand.querySelectorAll(':scope > .card').length;
+ hand.dataset.many=String(n>10);
+ const available=hand.clientWidth-8;
+ const gap=2;
+ const width=n<=10?Math.min(48,Math.max(20,Math.floor((available-(n-1)*gap)/Math.max(1,n)))):48;
+ hand.style.setProperty('--hand-w',width+'px');
+ hand.scrollLeft=0;
+}
 
 function fecharPlacar(){ placarVisto=(cur&&cur.historico?cur.historico.length:0); render(); }
 function popupPlacar(S){
