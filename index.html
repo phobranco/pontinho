@@ -548,7 +548,8 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
 }
 
 
-/* V6.8 — cartas da mão maiores; monte e lixo ampliados sem invadir jogadores */
+/* Layout vertical — estrutura preservada da V6.8.
+   Regras de cartas e centro substituídas pelas configurações aprovadas abaixo. */
 @media (orientation:portrait){
  body.jogo .rodape2{
   max-height:37dvh!important;
@@ -561,25 +562,9 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
   overflow:hidden!important;
  }
  body.jogo .mao2 #hand{
-  --mao-card-w:clamp(50px,13vw,78px);
-  display:flex!important;
-  flex-wrap:nowrap!important;
-  align-items:center!important;
-  justify-content:safe center!important;
-  gap:4px!important;
-  width:100%!important;
   min-height:0!important;
   max-height:calc(37dvh - 70px)!important;
-  overflow-x:auto!important;
-  overflow-y:hidden!important;
-  padding:5px 3px!important;
   scrollbar-width:thin;
- }
- body.jogo .mao2 #hand .card{
-  width:var(--mao-card-w)!important;
-  height:calc(var(--mao-card-w)*1.4)!important;
-  flex:0 0 auto!important;
-  margin:0!important;
  }
  body.jogo .acoes-box{
   flex:0 0 auto!important;
@@ -591,18 +576,10 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
   grid-template-rows:minmax(0,1fr) minmax(156px,auto) minmax(0,1fr)!important;
  }
  body.jogo .mesa2 .centro2{
-  gap:12px!important;
-  padding:9px 13px!important;
   width:max-content!important;
   max-width:calc(100% - 16px)!important;
  }
- body.jogo .mesa2 .centro2 .card,
- body.jogo .mesa2 .centro2 .v5-back{
-  width:clamp(58px,16vw,84px)!important;
-  height:calc(clamp(58px,16vw,84px)*1.37)!important;
- }
 }
-
 
 /* V6.10 — configuração revisada no Editor Visual vertical v1 (2026-12-02)
    border:2 radius:12 player-card:29 overlap:13 pile-card:54
