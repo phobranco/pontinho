@@ -776,35 +776,35 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
-/* V6.15 — apenas legibilidade dos jogos baixados: valor maior e naipe final destacado */
-body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card{
+/* V6.16 — leitura uniforme dos valores; naipe final moderado */
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-table-card{
  position:relative!important;
  isolation:isolate;
 }
-body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card::before{
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-table-card::before{
  content:attr(data-rank);
  position:absolute;top:1px;left:1px;z-index:2;
- font-size:clamp(12px,3.2vw,16px);
+ font-family:Arial,sans-serif;
+ font-size:clamp(12px,2.9vw,15px);
  font-weight:900;line-height:1;
  color:#242a34;
- background:rgba(255,255,255,.92);
- border-radius:2px;
- padding:1px;
+ background:rgba(255,255,255,.94);
+ border-radius:2px;padding:1px;
  pointer-events:none;
 }
 body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card::after{
  content:attr(data-suit);
- position:absolute;top:32%;left:50%;transform:translate(-50%,-25%);
+ position:absolute;top:37%;left:50%;transform:translate(-50%,-20%);
  z-index:2;
  font-family:Arial,sans-serif;
- font-size:clamp(17px,5vw,24px);
- font-weight:900;line-height:1;
+ font-size:clamp(13px,3.3vw,17px);
+ font-weight:800;line-height:1;
  color:#242a34;
- text-shadow:0 1px 1px #fff,0 -1px 1px #fff;
+ text-shadow:0 1px 1px #fff;
  pointer-events:none;
 }
-body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♥"]::before,
-body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♦"]::before,
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-table-card[data-suit="♥"]::before,
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-table-card[data-suit="♦"]::before,
 body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♥"]::after,
 body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♦"]::after{color:#d92c49}
 
@@ -942,7 +942,7 @@ function cardHTML(c,opts={}){
   const click=opts.click?` onclick="toggle('${c.id}')"`:'';
   const img=cardSrc(c);
   const tableAttrs=opts.table&&!c.j?' data-rank="'+esc(c.r)+'" data-suit="'+esc(c.s)+'"':'';
-  const lastClass=opts.table&&opts.last&&!c.j?' v6-last-card':'';
+  const lastClass=opts.table&&!c.j?(opts.last?' v6-table-card v6-last-card':' v6-table-card'):'';
   if(img) return `<div class="card img${cls}${lastClass}"${tableAttrs}${click}><img src="${img}" alt=""></div>`;
   if(c.j) return `<div class="card joker${cls}"${click}>★<small>CORINGA</small></div>`;
   const red=(c.s==='♥'||c.s==='♦')?' red':'';
