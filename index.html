@@ -776,6 +776,38 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
+/* V6.15 — apenas legibilidade dos jogos baixados: valor maior e naipe final destacado */
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card{
+ position:relative!important;
+ isolation:isolate;
+}
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card::before{
+ content:attr(data-rank);
+ position:absolute;top:1px;left:1px;z-index:2;
+ font-size:clamp(12px,3.2vw,16px);
+ font-weight:900;line-height:1;
+ color:#242a34;
+ background:rgba(255,255,255,.92);
+ border-radius:2px;
+ padding:1px;
+ pointer-events:none;
+}
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card::after{
+ content:attr(data-suit);
+ position:absolute;top:32%;left:50%;transform:translate(-50%,-25%);
+ z-index:2;
+ font-family:Arial,sans-serif;
+ font-size:clamp(17px,5vw,24px);
+ font-weight:900;line-height:1;
+ color:#242a34;
+ text-shadow:0 1px 1px #fff,0 -1px 1px #fff;
+ pointer-events:none;
+}
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♥"]::before,
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♦"]::before,
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♥"]::after,
+body.jogo .mesa2 .vaga2 .fan .card.img.v6-last-card[data-suit="♦"]::after{color:#d92c49}
+
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -909,7 +941,9 @@ function cardHTML(c,opts={}){
   const cls=opts.sel?' sel':'';
   const click=opts.click?` onclick="toggle('${c.id}')"`:'';
   const img=cardSrc(c);
-  if(img) return `<div class="card img${cls}"${click}><img src="${img}" alt=""></div>`;
+  const tableAttrs=opts.table&&!c.j?' data-rank="'+esc(c.r)+'" data-suit="'+esc(c.s)+'"':'';
+  const lastClass=opts.table&&opts.last&&!c.j?' v6-last-card':'';
+  if(img) return `<div class="card img${cls}${lastClass}"${tableAttrs}${click}><img src="${img}" alt=""></div>`;
   if(c.j) return `<div class="card joker${cls}"${click}>★<small>CORINGA</small></div>`;
   const red=(c.s==='♥'||c.s==='♦')?' red':'';
   return `<div class="card${red}${cls}"${click}>${c.r}<span>${c.s}</span></div>`;
@@ -1774,7 +1808,7 @@ function renderGame(S,i){
     const fans=meus.map(({m,mi})=>{
       const aberto=(k!==i)&&expandidos.has(mi);
       const toque=(k===i)?'':` onclick="toggleFan(${mi})"`;
-      return `<div class="fan ${aberto?'aberto':''}"${toque}>${m.items.map(it=>cardHTML(it.c)).join('')}</div><div class="fan-btns">${btnsFor(m,mi)}</div>`;
+      return `<div class="fan ${aberto?'aberto':''}"${toque}>${m.items.map((it,ci)=>cardHTML(it.c,{table:true,last:ci===m.items.length-1})).join('')}</div><div class="fan-btns">${btnsFor(m,mi)}</div>`;
     }).join('');
     h+=`<section class="lugar2 ${area}"><div class="vaga-nome2 ${vez?'vez':''}"><b>${esc(p.name)}${k===i?' (você)':''}${S.dealer===k?' 🃏':''}${p.espera?' ⏸':''}${p.dc?' 📶':''}</b><small>${p.score} pts</small></div>${backs}<div class="vaga2 ${meus.length?'':'vazia'}">${fans}</div></section>`;
   }
