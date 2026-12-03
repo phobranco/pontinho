@@ -893,7 +893,8 @@ let pontLastMsg=null,pontMsgRoom=null;
 function pontProcessMessages(S){
  const msgs=S.msgs||[];
  if(pontMsgRoom!==mesaId){pontMsgRoom=mesaId;pontLastMsg=msgs.length?msgs[msgs.length-1].id||null:null;return;}
- const unseen=pontLastMsg===null?[]:msgs.slice(Math.max(0,msgs.findIndex(m=>m.id===pontLastMsg)+1));
+ const idx=pontLastMsg===null?-1:msgs.findIndex(m=>m.id===pontLastMsg);
+ const unseen=idx>=0?msgs.slice(idx+1):msgs.filter(m=>m.id && (m.ts||0)>Date.now()-12000);
  if(msgs.length)pontLastMsg=msgs[msgs.length-1].id||null;
  if(!pontAudioEnabled('msg'))return;
  unseen.filter(m=>m.id).slice(-2).forEach(m=>falar(m.n+' diz: '+m.t));
