@@ -776,7 +776,6 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  }
 }
 
-
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -1775,7 +1774,7 @@ function renderGame(S,i){
     const fans=meus.map(({m,mi})=>{
       const aberto=(k!==i)&&expandidos.has(mi);
       const toque=(k===i)?'':` onclick="toggleFan(${mi})"`;
-      return `<div class="fan ${aberto?'aberto':''}"${toque}>${m.items.map((it,ci)=>cardHTML(it.c,{table:true,last:ci===m.items.length-1})).join('')}</div><div class="fan-btns">${btnsFor(m,mi)}</div>`;
+      return `<div class="fan ${aberto?'aberto':''}"${toque}>${m.items.map(it=>cardHTML(it.c)).join('')}</div><div class="fan-btns">${btnsFor(m,mi)}</div>`;
     }).join('');
     h+=`<section class="lugar2 ${area}"><div class="vaga-nome2 ${vez?'vez':''}"><b>${esc(p.name)}${k===i?' (você)':''}${S.dealer===k?' 🃏':''}${p.espera?' ⏸':''}${p.dc?' 📶':''}</b><small>${p.score} pts</small></div>${backs}<div class="vaga2 ${meus.length?'':'vazia'}">${fans}</div></section>`;
   }
