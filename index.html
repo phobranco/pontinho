@@ -1913,7 +1913,7 @@ function renderGame(S,i){
       if(P) h+=`<button class="alt" onclick="abrirMenu(false);leaveTable()">Sair da mesa</button>`;
       if(canHost(S)) h+=`<button class="alt" onclick="abrirMenu(false);endMatch()">Encerrar partida</button>`;
       h+=`<button class="alt" onclick="abrirMenu(false);go('')">← Lista de mesas</button>`;
-      h+=painelLayout();
+      // Ajustes manuais antigos ocultos na V7; layout automático preservado.
     }
     h+='</div></div>';
   }
