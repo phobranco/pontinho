@@ -850,7 +850,29 @@ const sel=new Set();
 let botBusy=false, tickN=0, menuAberto=false, placarVisto=0;
 function abrirMenu(v){ menuAberto=v; render(); }
 function menuTab(t){ pontMenuTab=t; render(); }
+function pontLoucaOn(S){return S.loucaAtiva!==false;}
+function pontToggleLouca(){
+ doAct((S)=>{
+  if(!canHost(S))return 'Somente o anfitrião pode alterar as regras.';
+  if(S.status==='playing')return 'Altere a louca somente entre rodadas.';
+  S.loucaAtiva=!pontLoucaOn(S);
+  log(S,'Louca '+(S.loucaAtiva?'ativada':'desativada')+' pelo anfitrião.');
+ },false);
+}
+function pontRegrasMenu(S){
+ return '<h3>Regras da mesa</h3><p><b>Louca:</b> '+(pontLoucaOn(S)?'ativada':'desativada')+'.</p>'+
+ '<p>Na sua vez, você pode comprar do monte ou pegar o lixo. Com a louca ativada, quem conseguir uma jogada válida pode disputar a última carta descartada fora da vez.</p>'+
+ '<p>Para recuperar um coringa baixado, é necessário substituí-lo pela carta exata que ele representa. A validação ampliada da louca com recuperação de coringa será implementada separadamente.</p>'+
+ '<p>As regras completas serão ampliadas conforme validarmos cada situação da família.</p>';
+}
+function pontConfigPartida(S){
+ return '<h3>Configurações da partida</h3><p><b>Louca:</b> '+(pontLoucaOn(S)?'Ligada':'Desligada')+'</p>'+
+ (canHost(S)?'<button '+(S.status==='playing'?'disabled':'')+' onclick="pontToggleLouca()">'+(pontLoucaOn(S)?'Desativar louca':'Ativar louca')+'</button>':'<p>Somente o anfitrião altera esta regra.</p>')+
+ (S.status==='playing'?'<p>Alterações disponíveis somente entre rodadas.</p>':'')+
+ '<p>Com a louca desligada, ninguém pega o lixo fora da própria vez.</p>';
+}
 let pontMenuTab='mensagens';
+/* V7.0 — menu e regra de louca configurável */
 const PONT_QUICK=[
  'Solta minha carta!','Tô só por uma!','Tô pifado!','Quem tá segurando meu jogo?',
  'Essa carta é minha!','Agora eu bato!','Não me entrega essa carta!',
@@ -1032,7 +1054,7 @@ function allCards(m){ return m.items.map(it=>it.c); }
 
 /* ---------- estado da mesa ---------- */
 function newTableState(name){
-  return {name,owner:null,host:null,notice:null,status:'lobby',players:[],deck:[],discard:[],melds:[],phase:'comprar',turn:0,dealer:null,round:0,msgs:[],log:[],turnMelded:false,pendingDiscard:null,pendingJoker:null,winner:null,summary:null};
+  return {name,owner:null,host:null,notice:null,status:'lobby',players:[],deck:[],discard:[],melds:[],phase:'comprar',turn:0,dealer:null,round:0,loucaAtiva:true,msgs:[],log:[],turnMelded:false,pendingDiscard:null,pendingJoker:null,winner:null,summary:null};
 }
 function canHost(S){
   const first=S.players.find(p=>!p.bot);
@@ -1175,6 +1197,7 @@ function takeDiscard(S,i){
   log(S,S.players[i].name+' pegou o lixo.');
 }
 function louca(S,i,escolhidas=null){
+  if(!pontLoucaOn(S)) return 'A louca está desativada nesta mesa.';
   if(S.status!=='playing') return 'Não é hora de louca.';
   if(S.phase!=='janela' || !S.janela) return 'Não há lixo para pegar na louca agora.';
   const PL=S.players[i];
@@ -1218,6 +1241,7 @@ function podeLouca(hand,top){
   return combos.some(c=>makeMeld(c.concat([top]),(n-c.length)<=1));
 }
 function passarLouca(S,i){
+  if(!pontLoucaOn(S)) return 'A louca está desativada nesta mesa.';
   if(S.phase!=='janela' || !S.janela) return 'Não há lixo para decidir agora.';
   const P=S.players[i];
   if(!S.janela.cand.includes(P.id)) return 'Você não pode pegar este lixo.';
@@ -1335,7 +1359,7 @@ function discard(S,i,cardId){
   if(!P.hand.length){ endRound(S,i); return; }
   const proximo=nextActive(S,i);
   const cand=[];
-  for(let d=1;d<S.players.length;d++){
+  if(pontLoucaOn(S)) for(let d=1;d<S.players.length;d++){
     const k=(i+d)%S.players.length,p=S.players[k];
     if(k===proximo||!p.inRound||p.score<=0||!podeLouca(p.hand,card))continue;
     if(p.bot && Math.random()>perfilBot(p).louca)continue;
@@ -1878,9 +1902,11 @@ function renderGame(S,i){
   // ----- menu modular: mensagens, áudio e opções existentes -----
   if(menuAberto){
     h+=`<div class="menu-overlay" onclick="if(event.target===this) abrirMenu(false)"><div class="menu-box pont-menu"><div class="menu-head"><b>Menu do Pontinho</b><button class="alt small" onclick="abrirMenu(false)">Fechar</button></div>`;
-    h+='<nav class="pont-tabs">'+[['mensagens','💬 Mensagens'],['audio','🔊 Som e voz'],['partida','⚙️ Partida']].map(([k,n])=>'<button class="small '+(pontMenuTab===k?'pont-active':'alt')+'" onclick="menuTab(\''+k+'\')">'+n+'</button>').join('')+'</nav>';
+    h+='<nav class="pont-tabs">'+[['mensagens','💬 Mensagens'],['audio','🔊 Som e voz'],['regras','📖 Regras'],['config','⚙️ Config.'],['partida','🃏 Partida']].map(([k,n])=>'<button class="small '+(pontMenuTab===k?'pont-active':'alt')+'" onclick="menuTab(\''+k+'\')">'+n+'</button>').join('')+'</nav>';
     if(pontMenuTab==='mensagens')h+=pontMensagensMenu(S,P);
     else if(pontMenuTab==='audio')h+=pontAudioMenu();
+    else if(pontMenuTab==='regras')h+=pontRegrasMenu(S);
+    else if(pontMenuTab==='config')h+=pontConfigPartida(S);
     else{
       if(P) h+=`<button onclick="abrirMenu(false);toggleEspera()">${P.espera?'Voltar para a próxima rodada':'Ficar de fora da próxima rodada'}</button>`;
       if(P && S.status==='fim' && P.score===0 && S.players.some(p=>p.score>0)) h+=`<button onclick="abrirMenu(false);rejoin()">Voltar à partida (${Math.min(...S.players.filter(p=>p.score>0).map(p=>p.score))} pontos)</button>`;
