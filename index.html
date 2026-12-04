@@ -859,7 +859,7 @@ const PONT_QUICK=[
 ];
 const PONT_AUDIO=[
  ['msg','Mensagens dos jogadores'],['discard','Cartas descartadas'],
- ['louca','Avisos da louca'],['turn','Minha vez de jogar'],
+ ['louca','Avisos da louca'],
  ['round','Fim de rodada e pontuação'],['draw','Compra de cartas'],
  ['meld','Jogos baixados']
 ];
@@ -2054,7 +2054,7 @@ function reagir(S){
     else if(/descartou/.test(t)) tocarSom('descartar');
     if(pref('voz') && pontPref('master')){
       const category=/LOUCA/.test(t)?'louca':/descartou/.test(t)?'discard':/baixou|encaixou/.test(t)?'meld':/comprou|pegou o lixo/.test(t)?'draw':/começou|venceu|bateu/.test(t)?'round':'turn';
-      if(pontAudioEnabled(category))falar(t);
+      if(category!=='turn' && pontAudioEnabled(category))falar(t);
     }
   });
   if(S.comLicenca && S.comLicenca!==ultimoCL && pref('voz') && pontAudioEnabled('round')) falar('Com licença! '+S.comLicenca+' bateu na abertura.');
