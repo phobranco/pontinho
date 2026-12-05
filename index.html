@@ -2158,7 +2158,14 @@ function reagir(S){
  const novos=eventosNovos(S);
  novos.forEach(t=>{
   if(/LOUCA/.test(t))tocarSom('louca');
-  else if(/bateu|venceu/.test(t)){tocarSom('bater');pontComemorar(S);}
+  else if(/bateu!/.test(t)){
+   tocarSom('bater');pontComemorar(S);
+   const vencedor=S.summary?.find(p=>p.bater)?.name;
+   if(vencedor && pref('voz') && pontAudioEnabled('round')){
+    // Somente a batida é anunciada; compras, descartes e trocas de turno seguem silenciosos.
+    setTimeout(()=>falar(vencedor+' bateu!'),400);
+   }
+  }
   else if(/baixou|encaixou|retirou/.test(t))tocarSom('baixar');
   else if(/comprou|pegou o lixo/.test(t))tocarSom('comprar');
   else if(/descartou/.test(t))tocarSom('descartar');
