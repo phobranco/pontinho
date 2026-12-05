@@ -790,13 +790,14 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
 .pont-audio input{width:20px;height:20px;flex:none}
 
  .pont-manual{font-size:13px;line-height:1.5}.pont-manual h3{margin:6px 0}.pont-regra{border:1px solid #ffffff30;border-radius:9px;margin:7px 0;padding:8px 10px;background:#ffffff0a}.pont-regra summary{font-weight:700;cursor:pointer}.pont-regra>div{padding:9px 0 3px}.pont-regra-nota{opacity:.8;font-size:12px}
+.pont-brand{margin:7px auto 9px;display:flex;justify-content:center;align-items:center;min-height:52px}.pont-brand img{display:block;max-width:min(320px,82vw);max-height:104px;width:auto;height:auto;object-fit:contain}.pont-brand-fallback{font-weight:800;color:#f6d990;text-shadow:0 2px 2px #0009}.pont-brand:has(img:not([style*="display: none"])) .pont-brand-fallback{display:none}.pont-brand-mini{height:30px;max-width:85px;object-fit:contain;flex-shrink:0}.pont-welcome{border:1px solid #d2ad6640}.pont-menu{border:1px solid #c8a15b65;box-shadow:0 12px 45px #0007}@media(max-width:550px){.pont-brand-mini{max-width:56px;height:24px}.pont-brand{min-height:45px}.pont-brand img{max-height:75px}}
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
 <link rel="apple-touch-icon" href="./icon-192.png">
 </head>
 <body>
-<h1>🃏 Pontinho Família</h1>
+<h1 class="pont-brand"><img src="./pontinho-logo-principal.png" alt="Pontinho" onerror="this.style.display='none'"><span class="pont-brand-fallback">🃏 Pontinho Família</span></h1>
 <div id="app"><div class="panel">Conectando...</div></div>
 <div id="toast"></div>
 
@@ -1788,7 +1789,7 @@ setInterval(async()=>{
 function renderList(){
   const rows=listRows.filter(r=>r.data && Array.isArray(r.data.players));
   const st={lobby:'aguardando jogadores',playing:'em jogo',fim:'entre rodadas',ended:'encerrada'};
-  let h='<div class="panel"><b>Mesas abertas</b>';
+  let h='<div class="panel pont-welcome"><b>Mesas abertas</b>';
   h+= rows.length ? rows.map(r=>`<div class="pl"><span>${esc(r.data.name||'Mesa')} · ${r.data.players.length}/6 · ${st[r.data.status]||''}</span><button class="small" onclick="go('${r.id}')">Entrar</button></div>`).join('') : '<div>Nenhuma mesa ainda.</div>';
   if(rows.some(r=>r.data.owner===me))h+='<div class="panel" style="border:1px solid #b75b5b;margin-top:12px"><b>Ferramentas de teste</b><p><button class="alt" onclick="encerrarMinhasMesasTeste()">Encerrar todas as minhas mesas de teste</button></p><small>Exclui somente mesas criadas neste dispositivo. Disponível durante a fase de testes.</small></div>';
   h+='</div><div class="panel"><b>Criar mesa nova</b><p><input id="mn" maxlength="30" placeholder="Nome da mesa"></p><label class="v5-theme-field"><span class="v5-theme-label">Cidade / tema da mesa (definido antes da partida)</span><select id="v5-cidade">'+v5Opcoes()+'</select></label><p><button onclick="criarMesa()">Criar mesa</button></p></div>';
@@ -1866,7 +1867,7 @@ function renderGame(S,i){
   const proxBtn=(S.status==='fim' && S.players.filter(p=>p.score>0).length>=2) ? '<button class="prox2" onclick="nextRound()">Próxima ▶</button>' : '';
 
   let h='<div class="jogo-wrap">';
-  h+=`<header class="topo2"><div class="rodada2">Rodada ${S.round||1}<small>Monte ${S.deck.length}</small></div><div class="placar2">${S.players.map((p,k)=>`<span class="${k===S.turn&&S.status==='playing'?'vez':''}">${esc(p.name)}${k===i?' (você)':''} <b>${p.score}</b></span>`).join('')}</div>${proxBtn}<button class="menu-btn2" onclick="abrirMenu(true)" aria-label="Menu">☰</button></header>`;
+  h+=`<header class="topo2"><img class="pont-brand-mini" src="./pontinho-logo-compacto.png" alt="Pontinho" onerror="this.style.display=\'none\'"><div class="rodada2">Rodada ${S.round||1}<small>Monte ${S.deck.length}</small></div><div class="placar2">${S.players.map((p,k)=>`<span class="${k===S.turn&&S.status==='playing'?'vez':''}">${esc(p.name)}${k===i?' (você)':''} <b>${p.score}</b></span>`).join('')}</div>${proxBtn}<button class="menu-btn2" onclick="abrirMenu(true)" aria-label="Menu">☰</button></header>`;
   h+=`<div class="status2">${esc(status)}</div>`;
   if(!P && S.players.length<6) h+=`<div class="entrar2"><input id="nm" maxlength="20" placeholder="Seu nome"> <button onclick="join()">Entrar nesta mesa</button></div>`;
 
