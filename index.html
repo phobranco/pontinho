@@ -791,6 +791,7 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
 
  .pont-manual{font-size:13px;line-height:1.5}.pont-manual h3{margin:6px 0}.pont-regra{border:1px solid #ffffff30;border-radius:9px;margin:7px 0;padding:8px 10px;background:#ffffff0a}.pont-regra summary{font-weight:700;cursor:pointer}.pont-regra>div{padding:9px 0 3px}.pont-regra-nota{opacity:.8;font-size:12px}
 .pont-brand{margin:7px auto 9px;display:flex;justify-content:center;align-items:center;min-height:52px}.pont-brand img{display:block;max-width:min(320px,82vw);max-height:104px;width:auto;height:auto;object-fit:contain}.pont-brand-fallback{font-weight:800;color:#f6d990;text-shadow:0 2px 2px #0009}.pont-brand:has(img:not([style*="display: none"])) .pont-brand-fallback{display:none}.pont-brand-mini{height:30px;max-width:85px;object-fit:contain;flex-shrink:0}.pont-welcome{border:1px solid #d2ad6640}.pont-menu{border:1px solid #c8a15b65;box-shadow:0 12px 45px #0007}@media(max-width:550px){.pont-brand-mini{max-width:56px;height:24px}.pont-brand{min-height:45px}.pont-brand img{max-height:75px}}
+.pont-carta-voando{position:fixed;width:24px;height:35px;border:2px solid #e8d6aa;border-radius:4px;background:repeating-linear-gradient(45deg,#9d2534 0 3px,#bd4d58 3px 6px);box-shadow:0 2px 6px #0008;z-index:110;pointer-events:none;animation:pont-voar .29s ease-out forwards;transform:translate(-50%,-50%)}@keyframes pont-voar{to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) rotate(12deg);opacity:.15}}#pont-deal-fx{position:fixed;inset:0;pointer-events:none;z-index:109}#pont-win-fx{position:fixed;inset:0;pointer-events:none;z-index:130;display:grid;place-items:center;background:#0005;animation:pont-win-in .25s ease-out}.pont-win-card{border:2px solid #e7c16b;background:#153e2c;color:#fff4d6;border-radius:20px;padding:25px 35px;text-align:center;box-shadow:0 10px 50px #000b;font-size:clamp(20px,5vw,32px)}.pont-win-icon{font-size:38px;margin-bottom:8px}@keyframes pont-win-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}@media(prefers-reduced-motion:reduce){.pont-carta-voando{animation:none;display:none}#pont-win-fx{animation:none}}
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -894,10 +895,9 @@ const PONT_QUICK=[
  'Que mão horrível!','Essa rodada é minha!'
 ];
 const PONT_AUDIO=[
- ['msg','Mensagens dos jogadores'],['discard','Cartas descartadas'],
+ ['msg','Mensagens dos jogadores'],
  ['louca','Avisos da louca'],
- ['round','Fim de rodada e pontuação'],['draw','Compra de cartas'],
- ['meld','Jogos baixados']
+ ['round','Comemoração da batida']
 ];
 function pontPref(k,defaultOn=true){
  try{const v=localStorage.getItem('pont_audio_'+k);return v===null?defaultOn:v==='1';}
@@ -1774,7 +1774,7 @@ async function poll(){
     const v=await ref.get();
     loaded=true;
     const txt=JSON.stringify(v);
-    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);} render(); scheduleBot(); }
+    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);} render();if(cur)pontAtualizarEfeitos(cur); scheduleBot(); }
   }catch(e){}
 }
 setInterval(async()=>{
@@ -2061,10 +2061,10 @@ function tom(f,t0,dur,vol){
   o.start(t); o.stop(t+dur+0.02);
 }
 const SONS={
-  comprar:()=>tom(520,0,0.08,0.12),
+  comprar:()=>pontCartaSom(false),
   baixar:()=>{ tom(660,0,0.12); tom(880,0.1,0.14); },
-  descartar:()=>tom(300,0,0.08,0.1),
-  bater:()=>[523,659,784,1047].forEach((f,k)=>tom(f,k*0.09,0.25,0.15)),
+  descartar:()=>pontCartaSom(true),
+  bater:()=>pontPalmas(),
   louca:()=>[880,1175,988,1319].forEach((f,k)=>tom(f,k*0.07,0.2,0.14))
 };
 function tocarSom(nome){ if(pontPref('master') && pref('som') && SONS[nome]) SONS[nome](); }
@@ -2085,20 +2085,86 @@ function eventosNovos(S){
   ultimoLog=L[L.length-1];
   return novos;
 }
+function pontCartaSom(descarte=false){
+ const ctx=audioOk();if(!ctx)return;
+ const t=ctx.currentTime, dur=descarte?.105:.085;
+ const len=Math.floor(ctx.sampleRate*dur), buf=ctx.createBuffer(1,len,ctx.sampleRate),data=buf.getChannelData(0);
+ for(let k=0;k<len;k++){const env=Math.pow(1-k/len,descarte?3:1.8);data[k]=(Math.random()*2-1)*env;}
+ const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+ src.buffer=buf;filter.type='bandpass';filter.frequency.value=descarte?1250:2450;filter.Q.value=.6;
+ gain.gain.value=descarte?.14:.085;src.connect(filter);filter.connect(gain);gain.connect(ctx.destination);src.start(t);
+}
+function pontPalmas(){
+ const ctx=audioOk();if(!ctx)return;
+ // Aplausos sintetizados localmente: sem downloads, sem arquivos externos.
+ for(let k=0;k<24;k++){
+  const t=ctx.currentTime+k*.075+Math.random()*.04,dur=.055+Math.random()*.055;
+  const len=Math.floor(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),data=buf.getChannelData(0);
+  for(let n=0;n<len;n++)data[n]=(Math.random()*2-1)*Math.pow(1-n/len,2);
+  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+  src.buffer=buf;filter.type='bandpass';filter.frequency.value=900+Math.random()*1300;filter.Q.value=.65;
+  gain.gain.value=.07;src.connect(filter);filter.connect(gain);gain.connect(ctx.destination);src.start(t);
+ }
+}
+let pontFxRoom=null,pontFxRound=null,pontFxTimer=null,pontFxWinTimer=null;
+function pontLimparFx(){
+ if(pontFxTimer){clearTimeout(pontFxTimer);pontFxTimer=null;}
+ if(pontFxWinTimer){clearTimeout(pontFxWinTimer);pontFxWinTimer=null;}
+ document.getElementById('pont-deal-fx')?.remove();document.getElementById('pont-win-fx')?.remove();
+}
+function pontAnimarDistribuicao(S){
+ if(S.status!=='playing'||!S.players?.length)return;
+ const jogadores=S.players.map((p,i)=>({p,i})).filter(x=>x.p.inRound);
+ if(!jogadores.length)return;
+ const first=S.turn, ordem=jogadores.slice().sort((a,b)=>(a.i-first+S.players.length)%S.players.length-(b.i-first+S.players.length)%S.players.length);
+ const area=document.querySelector('.mesa2');if(!area)return;
+ const root=document.createElement('div');root.id='pont-deal-fx';root.setAttribute('aria-hidden','true');
+ const rect=area.getBoundingClientRect(),centro={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+ document.body.appendChild(root);
+ let n=0;const total=ordem.length*9,step=105;
+ function proxima(){
+  if(!root.isConnected)return;
+  if(n>=total){root.remove();pontFxTimer=null;return;}
+  const player=ordem[n%ordem.length],seat=area.querySelectorAll('.lugar2')[player.i];
+  const r=seat?.getBoundingClientRect()||rect;
+  const x=r.left+r.width/2,y=r.top+Math.min(38,r.height/2);
+  const carta=document.createElement('div');carta.className='pont-carta-voando';
+  carta.style.left=centro.x+'px';carta.style.top=centro.y+'px';
+  carta.style.setProperty('--dx',(x-centro.x)+'px');carta.style.setProperty('--dy',(y-centro.y)+'px');
+  root.appendChild(carta);
+  if(n%2===0)tocarSom('comprar');
+  setTimeout(()=>carta.remove(),310);
+  n++;pontFxTimer=setTimeout(proxima,step);
+ }
+ proxima();
+}
+function pontComemorar(S){
+ const root=document.createElement('div');root.id='pont-win-fx';root.setAttribute('aria-live','polite');
+ const vencedor=S.summary?.find(p=>p.bater)?.name||S.players[S.winner]?.name||'';
+ root.innerHTML='<div class="pont-win-card"><div class="pont-win-icon">🎉 👏 🎊</div><strong>'+esc(vencedor)+' bateu!</strong></div>';
+ document.body.appendChild(root);
+ pontFxWinTimer=setTimeout(()=>{root.remove();pontFxWinTimer=null;},2500);
+}
+function pontAtualizarEfeitos(S){
+ if(pontFxRoom!==mesaId){pontFxRoom=mesaId;pontFxRound=null;pontLimparFx();}
+ if(S.status==='playing'&&pontFxRound!==S.round){
+  pontLimparFx();pontFxRound=S.round;
+  // Executa depois da atualização do DOM; não retarda a partida nem expõe cartas.
+  requestAnimationFrame(()=>pontAnimarDistribuicao(S));
+ }
+ if(S.status==='lobby')pontFxRound=null;
+}
 function reagir(S){
-  eventosNovos(S).forEach(t=>{
-    if(/LOUCA/.test(t)) tocarSom('louca');
-    else if(/bateu|venceu/.test(t)) tocarSom('bater');
-    else if(/baixou|encaixou|retirou/.test(t)) tocarSom('baixar');
-    else if(/comprou|pegou o lixo/.test(t)) tocarSom('comprar');
-    else if(/descartou/.test(t)) tocarSom('descartar');
-    if(pref('voz') && pontPref('master')){
-      const category=/LOUCA/.test(t)?'louca':/descartou/.test(t)?'discard':/baixou|encaixou/.test(t)?'meld':/comprou|pegou o lixo/.test(t)?'draw':/começou|venceu|bateu/.test(t)?'round':'turn';
-      if(category!=='turn' && pontAudioEnabled(category))falar(t);
-    }
-  });
-  if(S.comLicenca && S.comLicenca!==ultimoCL && pref('voz') && pontAudioEnabled('round')) falar('Com licença! '+S.comLicenca+' bateu na abertura.');
-  ultimoCL=S.comLicenca||null;
+ const novos=eventosNovos(S);
+ novos.forEach(t=>{
+  if(/LOUCA/.test(t))tocarSom('louca');
+  else if(/bateu|venceu/.test(t)){tocarSom('bater');pontComemorar(S);}
+  else if(/baixou|encaixou|retirou/.test(t))tocarSom('baixar');
+  else if(/comprou|pegou o lixo/.test(t))tocarSom('comprar');
+  else if(/descartou/.test(t))tocarSom('descartar');
+  // Narração automática de ações desativada; mensagens escritas continuam com voz opcional.
+ });
+ ultimoCL=S.comLicenca||null;
 }
 document.addEventListener('pointerdown', audioOk, {once:true});
 
