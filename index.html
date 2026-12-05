@@ -897,7 +897,7 @@ const PONT_QUICK=[
 const PONT_AUDIO=[
  ['msg','Mensagens dos jogadores'],
  ['louca','Avisos da louca'],
- ['round','Rodadas e batidas']
+ ['round','Rodadas e batidas'],['myturn','Avisar quando for minha vez'],['trashask','Perguntar sobre a carta do lixo']
 ];
 function pontPref(k,defaultOn=true){
  try{const v=localStorage.getItem('pont_audio_'+k);return v===null?defaultOn:v==='1';}
@@ -909,7 +909,7 @@ function pontAudioMenu(){
  return '<div class="pont-audio"><h3>Som e voz</h3><p>Preferências apenas deste aparelho.</p>'+
  '<label><input type="checkbox" '+(pontPref('master')?'checked':'')+' onchange="pontSetPref(\'master\',this.checked)"> Ativar áudio</label>'+
  '<label><input type="checkbox" '+(pref('som')?'checked':'')+' onchange="setPref(\'som\',this.checked)"> Efeitos sonoros</label>'+
- PONT_AUDIO.map(([k,n])=>'<label><input type="checkbox" '+(pontPref(k,!['draw','meld'].includes(k))?'checked':'')+' onchange="pontSetPref(\''+k+'\',this.checked)"> '+n+'</label>').join('')+
+ PONT_AUDIO.map(([k,n])=>'<label><input type="checkbox" '+(pontPref(k,!['draw','meld','myturn','trashask'].includes(k))?'checked':'')+' onchange="pontSetPref(\''+k+'\',this.checked)"> '+n+'</label>').join('')+
  '<button class="alt" onclick="falar(\'Pontinho Família, teste de voz.\')">Testar voz</button></div>';
 }
 function pontMensagensMenu(S,P){
@@ -1774,7 +1774,7 @@ async function poll(){
     const v=await ref.get();
     loaded=true;
     const txt=JSON.stringify(v);
-    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);} render();if(cur)pontAtualizarEfeitos(cur); scheduleBot(); }
+    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);pontAvisoPessoal(cur);} render();if(cur)pontAtualizarEfeitos(cur); scheduleBot(); }
   }catch(e){}
 }
 setInterval(async()=>{
@@ -2153,6 +2153,28 @@ function pontAtualizarEfeitos(S){
   requestAnimationFrame(()=>pontAnimarDistribuicao(S));
  }
  if(S.status==='lobby')pontFxRound=null;
+}
+let pontMeuTurnoChave=null,pontMeuTurnoSala=null,pontMeuTurnoAtivo=false;
+function pontNomeCarta(c){
+ if(!c)return '';
+ const ranks={A:'ás',J:'valete',Q:'dama',K:'rei'};
+ const suits={'♠':'espadas','♥':'copas','♦':'ouros','♣':'paus'};
+ return (c.j?'coringa':(ranks[c.r]||String(c.r))+' de '+(suits[c.s]||c.s));
+}
+function pontAvisoPessoal(S){
+ if(pontMeuTurnoSala!==mesaId){pontMeuTurnoSala=mesaId;pontMeuTurnoChave=null;pontMeuTurnoAtivo=false;}
+ const i=meIdx(S);
+ const minhaVez=i>=0&&S.status==='playing'&&S.turn===i&&S.phase==='comprar';
+ if(!minhaVez){pontMeuTurnoAtivo=false;return;}
+ const top=S.discard?.[S.discard.length-1];
+ const chave=String(S.round)+'|'+S.turn+'|'+(S.log||[]).filter(t=>/^Vez de |^Rodada /.test(t)).slice(-1)[0]+'|'+(top?.id||'sem-lixo');
+ if(pontMeuTurnoAtivo&&pontMeuTurnoChave===chave)return;
+ pontMeuTurnoAtivo=true;pontMeuTurnoChave=chave;
+ if(!pref('voz')||!pontPref('master'))return;
+ const frases=[];
+ if(pontPref('myturn',false))frases.push('Agora é sua vez, '+S.players[i].name+'!');
+ if(top&&pontPref('trashask',false))frases.push('Quer pegar o '+pontNomeCarta(top)+' do lixo?');
+ if(frases.length)falar(frases.join(' '));
 }
 function reagir(S){
  const novos=eventosNovos(S);
