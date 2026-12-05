@@ -789,6 +789,7 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
 .pont-audio label{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid #ffffff25;border-radius:8px}
 .pont-audio input{width:20px;height:20px;flex:none}
 
+ .pont-manual{font-size:13px;line-height:1.5}.pont-manual h3{margin:6px 0}.pont-regra{border:1px solid #ffffff30;border-radius:9px;margin:7px 0;padding:8px 10px;background:#ffffff0a}.pont-regra summary{font-weight:700;cursor:pointer}.pont-regra>div{padding:9px 0 3px}.pont-regra-nota{opacity:.8;font-size:12px}
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#104b35">
@@ -860,10 +861,22 @@ function pontToggleLouca(){
  },false);
 }
 function pontRegrasMenu(S){
- return '<h3>Regras da mesa</h3><p><b>Louca:</b> '+(pontLoucaOn(S)?'ativada':'desativada')+'.</p>'+
- '<p>Na sua vez, você pode comprar do monte ou pegar o lixo. Com a louca ativada, quem conseguir uma jogada válida pode disputar a última carta descartada fora da vez.</p>'+
- '<p>Para recuperar um coringa baixado, é necessário substituí-lo pela carta exata que ele representa. A validação ampliada da louca com recuperação de coringa será implementada separadamente.</p>'+
- '<p>As regras completas serão ampliadas conforme validarmos cada situação da família.</p>';
+ const sec=(t,c)=>'<details class="pont-regra"><summary>'+t+'</summary><div>'+c+'</div></details>';
+ return '<div class="pont-manual"><h3>Regras do Pontinho Família</h3>'+
+ '<p>Manual da versão 7.1. Regras da mesa: <b>louca '+(pontLoucaOn(S)?'ativada':'desativada')+'</b>.</p>'+
+ sec('1. Participantes e baralho','De 2 a 6 participantes, humanos ou robôs. O jogo usa dois baralhos completos e quatro coringas adicionais, totalizando 108 cartas.')+
+ sec('2. Início da rodada','Cada participante ativo recebe nove cartas. O primeiro jogador da rodada é o seguinte ao distribuidor. O distribuidor muda a cada rodada.')+
+ sec('3. Sua vez de jogar','Na sua vez, compre uma carta do monte ou pegue a última carta do lixo. Depois, você pode baixar jogos válidos, encaixar cartas nos jogos da mesa ou trocar um coringa conforme as regras. Para terminar a vez, descarte uma carta. A carta retirada do lixo precisa ser utilizada em um jogo; se não for possível, use a opção de devolução.')+
+ sec('4. Trincas','Uma trinca é formada por três cartas de mesmo valor e naipes diferentes. Na implementação atual, trincas não usam coringa.')+
+ sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas sobrando nas pontas só são aceitos na jogada de batida.')+
+ sec('6. Coringas e substituição','O coringa de uma sequência representa uma carta específica. Para retirá-lo de um jogo já baixado, inclusive de outro jogador, é preciso colocar exatamente a carta natural que ele representa. O coringa recuperado deve ser usado em uma jogada válida; o jogo permite devolvê-lo quando a substituição não for concluída.')+
+ sec('7. Encaixar cartas','É possível encaixar uma ou mais cartas em jogos baixados, teus ou de outros participantes, desde que o conjunto continue formando uma trinca ou sequência válida.')+
+ sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. <b>Em desenvolvimento:</b> reconhecer a batida que depende de recuperar um coringa de outro jogo antes de concluir a louca. A regra combinada permite pegar primeiro, fazer a substituição e devolver as cartas se desistir, sem penalidade.')+
+ sec('9. Batida e com licença','A rodada termina quando um participante fica sem cartas. É possível bater baixando ou encaixando cartas e, conforme a jogada, descartando a última carta. A batida sem descarte é indicada como “com licença”.')+
+ sec('10. Pontuação','Todos começam com 99 pontos. Ao final de cada rodada, quem não bateu perde a soma das cartas que restaram na mão: 2 a 10 valem o número impresso; J, Q e K valem 10; ás vale 15; coringa vale 20. A pontuação não fica negativa.')+
+ sec('11. Eliminação e retorno','Quem chega a zero fica fora das rodadas seguintes. Entre rodadas, a opção de voltar à partida permite retornar com a menor pontuação entre os jogadores ainda ativos.')+
+ sec('12. Próximas rodadas e fim da partida','Após a batida, aparece o resultado da rodada e a opção de continuar. A partida encerra quando resta um participante com pontos e os demais participantes da rodada chegam a zero na mesma rodada, conforme a lógica atual do jogo.')+
+ '<p class="pont-regra-nota">Este manual descreve as regras confirmadas e o comportamento atual do jogo. Recursos marcados “Em desenvolvimento” ainda não estão disponíveis.</p></div>';
 }
 function pontConfigPartida(S){
  return '<h3>Configurações da partida</h3><p><b>Louca:</b> '+(pontLoucaOn(S)?'Ligada':'Desligada')+'</p>'+
