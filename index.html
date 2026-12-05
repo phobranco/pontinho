@@ -897,7 +897,7 @@ const PONT_QUICK=[
 const PONT_AUDIO=[
  ['msg','Mensagens dos jogadores'],
  ['louca','Avisos da louca'],
- ['round','Comemoração da batida']
+ ['round','Rodadas e batidas']
 ];
 function pontPref(k,defaultOn=true){
  try{const v=localStorage.getItem('pont_audio_'+k);return v===null?defaultOn:v==='1';}
@@ -2157,7 +2157,15 @@ function pontAtualizarEfeitos(S){
 function reagir(S){
  const novos=eventosNovos(S);
  novos.forEach(t=>{
-  if(/LOUCA/.test(t))tocarSom('louca');
+  if(/fez LOUCA!/.test(t)){
+   tocarSom('louca');
+   const nome=t.replace(/ fez LOUCA!.*/,'').trim();
+   if(nome && pref('voz') && pontAudioEnabled('louca'))setTimeout(()=>falar(nome+' pegou na louca!'),250);
+  }
+  else if(/^Rodada \\d+ começou/.test(t)){
+   const numero=t.match(/^Rodada (\\d+)/)?.[1];
+   if(numero && pref('voz') && pontAudioEnabled('round'))falar('Rodada '+numero+'!');
+  }
   else if(/bateu!/.test(t)){
    tocarSom('bater');pontComemorar(S);
    const vencedor=S.summary?.find(p=>p.bater)?.name;
