@@ -1359,6 +1359,13 @@ function devolverCoringa(S,i){
   S.pendingJoker=null; S.swapInfo=null;
   log(S,P.name+' devolveu o coringa ao jogo.');
 }
+// Regra da mesa: uma carta natural que substitui qualquer coringa baixado
+// deve permanecer disponível para a troca, mesmo em jogo de adversário.
+function cartaSubstituiCoringa(S,card){
+ if(!card||card.j)return false;
+ return (S.melds||[]).some(m=>m.type==='run'&&m.suit===card.s&&
+  (m.items||[]).some(it=>it.c&&it.c.j&&it.v===vOf(card,m.ah)));
+}
 function discard(S,i,cardId){
   if(!isMyTurn(S,i)) return 'Não é sua vez.';
   if(S.phase!=='jogar') return 'Compre uma carta antes de descartar.';
@@ -1367,6 +1374,7 @@ function discard(S,i,cardId){
   const P=S.players[i];
   const card=P.hand.find(c=>c.id===cardId);
   if(!card) return 'Carta não encontrada.';
+  if(cartaSubstituiCoringa(S,card)) return 'Essa carta substitui um coringa em jogo baixado na mesa e não pode ser descartada.';
   P.hand=P.hand.filter(c=>c.id!==cardId);
   card.by=P.id;
   S.discard.push(card);
