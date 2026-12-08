@@ -1335,7 +1335,12 @@ function swapJoker(S,i,cardId,mi){
   const joker=it.c;
   const bater=(P.hand.length-1)<=1;
   const semNatural=P.hand.filter(c=>c.id!==cardId);
-  const usa = S.melds.some(mm=>layoffNm(mm,joker,bater)) || !!findMeldWith(semNatural, joker);
+  // Permite recuperar o coringa para encaixá-lo JUNTO com outra carta da mão
+  // em qualquer jogo já baixado (inclusive de adversários), na mesma jogada.
+  // A obrigação de usar o coringa antes de descartar permanece inalterada.
+  const usa = S.melds.some(mm=>layoffNm(mm,joker,bater)) ||
+    !!findMeldWith(semNatural, joker) ||
+    semNatural.some(outra=>S.melds.some(mm=>layoffNm(mm,[joker,outra],(semNatural.length-1)<=1)));
   if(!usa) return 'Você só pode pegar o coringa se conseguir usá-lo em algum jogo nesta jogada.';
   it.c=card;
   P.hand=P.hand.filter(c=>c.id!==cardId);
