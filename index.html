@@ -1101,6 +1101,7 @@ function startRound(S){
   S.dealer=dealer; S.turn=first; S.phase='comprar'; S.status='playing';
   S.round=(S.round||0)+1; S.turnMelded=false; S.pendingDiscard=null; S.pendingJoker=null;
   S.winner=null; S.summary=null; S.lixoBloqueado=null; S.comLicenca=null; S.abertura=true;
+  S.passouMonte=[]; S.swapInfo=null;
   log(S,'Rodada '+S.round+' começou. Vez de '+S.players[first].name+'.');
 }
 
@@ -1193,12 +1194,44 @@ function endRound(S,bi,semDescarte){
 }
 
 /* ---------- ações de jogo (retornam erro ou undefined) ---------- */
+function podeUsarLixo(S,i){
+  const P=S.players[i],top=S.discard[S.discard.length-1];
+  if(!P||!top||S.lixoBloqueado===P.id)return false;
+  if(findMeldWith(P.hand,top))return true;
+  const cards=[top,...P.hand];
+  const rec=(k,combo)=>{
+    if(S.melds.some(m=>layoffNm(m,combo,cards.length-combo.length<=1)))return true;
+    for(let n=k;n<cards.length;n++)if(rec(n+1,[...combo,cards[n]]))return true;
+    return false;
+  };
+  return rec(1,[top]);
+}
+function passarMonte(S,i){
+  if(!isMyTurn(S,i)||S.phase!=='comprar')return 'Não é sua vez de comprar.';
+  if(S.deck.length||S.discard.length>1)return 'Ainda há cartas para comprar.';
+  if(podeUsarLixo(S,i))return 'Ainda é possível usar a carta do lixo.';
+  const P=S.players[i];
+  if(S.abertura&&(findMeld(P.hand)||acharEncaixe(S,P)))return 'Ainda há uma jogada de abertura possível.';
+  S.passouMonte=[...new Set([...(S.passouMonte||[]),P.id])];
+  const ativos=S.players.filter(p=>p.inRound&&p.score>0);
+  if(ativos.every(p=>S.passouMonte.includes(p.id))){
+    const rodada=S.round, dealer=S.dealer;
+    const err=startRound(S);
+    if(err)return err;
+    S.round=rodada; // nova distribuição da mesma rodada, sem pontuação
+    log(S,'Monte esgotado. Rodada redistribuída sem perda de pontos.');
+    return;
+  }
+  S.turn=nextActive(S,i);S.phase='comprar';S.turnMelded=false;S.lixoBloqueado=null;S.abertura=false;
+  log(S,P.name+' passou a vez: monte esgotado. Vez de '+S.players[S.turn].name+'.');
+}
 function drawDeck(S,i){
   if(S.phase!=='comprar') return 'Você já comprou nesta vez.';
   if(!S.deck.length){
     if(S.discard.length<=1) return 'Não há cartas para comprar.';
     const top=S.discard.pop(); S.deck=shuffle(S.discard); S.discard=[top];
   }
+  S.passouMonte=[];
   S.players[i].hand.push(S.deck.pop()); S.phase='jogar'; S.lixoBloqueado=null; S.abertura=false;
   log(S,S.players[i].name+' comprou do monte.');
 }
@@ -1206,6 +1239,7 @@ function takeDiscard(S,i){
   if(S.phase!=='comprar') return 'Você já comprou nesta vez.';
   if(S.lixoBloqueado===S.players[i].id) return 'Você devolveu a carta ao lixo, então compre do monte.';
   if(!S.discard.length) return 'O lixo está vazio.';
+  S.passouMonte=[];
   const c=S.discard.pop(); S.players[i].hand.push(c);
   S.pendingDiscard=c.id; S.phase='jogar'; S.abertura=false;
   log(S,S.players[i].name+' pegou o lixo.');
@@ -1553,7 +1587,10 @@ async function botStep(){
       }else erro=drawDeck(S,i);
     }else erro=drawDeck(S,i);
   }
-  if(erro){console.warn('Robô: '+erro);return;}
+  if(erro){
+    if(S.phase==='comprar'&&!S.deck.length&&S.discard.length<=1&&!passarMonte(S,i)){if(ref===sala)await sala.set(S);return;}
+    console.warn('Robô: '+erro);return;
+  }
   for(let g=0; g<6 && S.status==='playing'; g++){
     const found=findMeld(P.hand,perfil);
     if(!found || (segurarBot(S,P)&&P.hand.length-found.length>1)) break;
@@ -1705,7 +1742,7 @@ async function leaveTable(){
   if(cur && meIdx(cur)<0) go('');
 }
 function toggle(id){ if(sel.has(id)) sel.delete(id); else sel.add(id); render(); }
-function doDraw(){ doAct((S,i)=>{ if(!isMyTurn(S,i)) return 'Não é sua vez.'; return drawDeck(S,i); }); }
+function doDraw(){ doAct((S,i)=>{ if(!isMyTurn(S,i)) return 'Não é sua vez.'; if(!S.deck.length&&S.discard.length<=1&&!podeUsarLixo(S,i))return passarMonte(S,i); return drawDeck(S,i); }); }
 function doPick(){ doAct((S,i)=>{ if(!isMyTurn(S,i)) return 'Não é sua vez.'; return takeDiscard(S,i); }); }
 function doLouca(){ doAct((S,i)=>louca(S,i)); }
 function doPassar(){ doAct((S,i)=>passarLouca(S,i)); }
@@ -1965,7 +2002,7 @@ function renderGame(S,i){
   if(P){
     const acts=[];
     if(myTurn && S.phase==='comprar'){
-      acts.push('<button onclick="doDraw()">Comprar do monte</button>');
+      acts.push('<button onclick="doDraw()">'+(!S.deck.length&&S.discard.length<=1&&!podeUsarLixo(S,i)?'Passar vez (monte vazio)':'Comprar do monte')+'</button>');
       if(top && S.lixoBloqueado!==me) acts.push('<button onclick="doPick()">Pegar lixo</button>');
       if(S.abertura && canBaixar(S,P)) acts.push('<button class="alt" onclick="doMeld()">Baixar jogo (abertura)</button>');
     }
