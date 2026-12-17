@@ -1459,7 +1459,7 @@ function pot(c,hand){
   return p;
 }
 function chooseDiscard(S,P,lv){
-  const scored=P.hand.map(c=>{
+  const scored=P.hand.filter(c=>!cartaSubstituiCoringa(S,c)).map(c=>{
     if(c.j) return {c,keep:1e6};
     const f=perfilBot(P);
     let potential=0;
@@ -1476,7 +1476,7 @@ function chooseDiscard(S,P,lv){
     return {c,keep};
   });
   scored.sort((a,b)=>a.keep-b.keep);
-  return scored[0].c;
+  return scored[0]?.c || null;
 }
 function acharEncaixe(S,P){
   const mao=P.hand, n=mao.length;
@@ -1503,14 +1503,18 @@ function scheduleBot(){
   const leader=cur.players.findIndex(p=>!p.bot && !p.dc);
   if(leader<0 || cur.players[leader].id!==me) return;
   botBusy=true;
-  setTimeout(()=>{ botBusy=false; botStep(); },2200);
+  const sala=ref;
+  setTimeout(async()=>{ if(ref!==sala)return; try{await botStep();}catch(e){console.error('Erro no robô:',e);}finally{if(ref===sala)botBusy=false;} },2200);
 }
 async function botStep(){
   if(!ref) return;
-  const latest=await ref.get().catch(()=>null);
-  if(!latest) return;
+  const sala=ref;
+  const latest=await sala.get().catch(e=>{console.error('Erro ao ler turno:',e);return null;});
+  if(!latest||ref!==sala) return;
   const S=JSON.parse(JSON.stringify(latest));
   if(S.status!=='playing') return;
+  const leader=S.players.find(p=>!p.bot&&!p.dc);
+  if(!leader||leader.id!==me)return;
   if(S.phase==='janela'){
     if(!S.janela)return;
     const id=S.janela.cand.find(id=>!S.janela.dec.includes(id));
@@ -1519,17 +1523,19 @@ async function botStep(){
     const top=S.discard[S.discard.length-1];
     const cards=top&&findMeldWith(S.players[k].hand,top);
     if(!cards||louca(S,k,cards.map(c=>c.id)))passarLouca(S,k);
-    await ref.set(S).catch(()=>{});return;
+    if(ref===sala)await sala.set(S);return;
   }
   const i=S.turn, P=S.players[i];
   if(!P||!P.bot) return;
   const lv=P.level||1, perfil=perfilBot(P);
+  let erro=null;
   if(S.phase==='comprar'){
     const top=S.discard[S.discard.length-1];
     const withTop=(top && lv>=2) ? findMeldWith(P.hand,top) : null;
-    if(withTop && !takeDiscard(S,i)){ if(meld(S,i,[...withTop.map(c=>c.id),top.id])){devolverLixo(S,i);drawDeck(S,i);} }
-    else drawDeck(S,i);
+    if(withTop && !takeDiscard(S,i)){ if(meld(S,i,[...withTop.map(c=>c.id),top.id])){devolverLixo(S,i);erro=drawDeck(S,i);} }
+    else erro=drawDeck(S,i);
   }
+  if(erro){console.warn('Robô: '+erro);return;}
   for(let g=0; g<6 && S.status==='playing'; g++){
     const found=findMeld(P.hand,perfil);
     if(!found || (segurarBot(S,P)&&P.hand.length-found.length>1)) break;
@@ -1543,9 +1549,35 @@ async function botStep(){
   }
   if(S.status==='playing' && S.phase==='jogar'){
     const best=chooseDiscard(S,P,lv);
-    if(best) discard(S,i,best.id);
+    if(best) erro=discard(S,i,best.id);
+    else {
+      // Só tenta uma troca legal quando não existe descarte permitido.
+      for(const c of [...P.hand]){
+        if(S.pendingJoker||!cartaSubstituiCoringa(S,c))continue;
+        for(let mi=0;mi<S.melds.length;mi++){
+          const tentativa=JSON.parse(JSON.stringify(S));
+          if(swapJoker(tentativa,i,c.id,mi))continue;
+          const tp=tentativa.players[i], j=tp.hand.find(x=>x.id===tentativa.pendingJoker);
+          if(!j)continue;
+          const opcoes=[[j],...tp.hand.filter(x=>x.id!==j.id).map(x=>[j,x])];
+          let resolveu=false;
+          for(const cards of opcoes){
+            for(let m=0;m<tentativa.melds.length;m++){
+              if(!layoff(tentativa,i,cards.map(x=>x.id),m)){resolveu=true;break;}
+            }
+            if(resolveu)break;
+          }
+          if(!resolveu){const jogo=findMeldWith(tp.hand.filter(x=>x.id!==j.id),j);if(jogo)resolveu=!meld(tentativa,i,[j.id,...jogo.map(x=>x.id)]);}
+          if(!resolveu||tentativa.pendingJoker)continue;
+          if(tentativa.status==='playing'){const d=chooseDiscard(tentativa,tp,lv);if(!d||discard(tentativa,i,d.id))continue;}
+          if(ref===sala)await sala.set(tentativa);return;
+        }
+      }
+      erro='Nenhum descarte permitido.';
+    }
   }
-  await ref.set(S).catch(()=>{});
+  if(erro)console.warn('Robô: '+erro);
+  if(ref===sala&&JSON.stringify(S)!==JSON.stringify(latest))await sala.set(S);
 }
 function removeBot(id){
   doAct((S)=>{
@@ -1787,8 +1819,13 @@ async function poll(){
     const v=await ref.get();
     loaded=true;
     const txt=JSON.stringify(v);
-    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null; if(cur){reagir(cur);pontProcessMessages(cur);pontAvisoPessoal(cur);} render();if(cur)pontAtualizarEfeitos(cur); scheduleBot(); }
-  }catch(e){}
+    if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null;
+      if(cur){for(const efeito of [reagir,pontProcessMessages,pontAvisoPessoal])try{efeito(cur);}catch(e){console.warn('Efeito:',e);}}
+      try{render();}catch(e){console.error('Render:',e);}
+      if(cur)try{pontAtualizarEfeitos(cur);}catch(e){console.warn('Animação:',e);}
+    }
+    scheduleBot();
+  }catch(e){console.error('Atualização da mesa:',e);}
 }
 setInterval(async()=>{
   tickN++;
@@ -1867,6 +1904,8 @@ function renderGame(S,i){
   else if(myTurn && S.phase==='jogar') status='Sua vez: baixe, encaixe ou descarte';
   else if(S.status==='playing') status='Vez de '+S.players[S.turn].name;
 
+  if(S.status==='playing'&&S.phase==='comprar'&&!S.deck.length&&S.discard.length<=1)status='Monte esgotado: não há cartas para repor. '+(S.discard.length?'Verifique se é possível pegar o lixo.':'A rodada precisa de uma decisão do anfitrião.');
+  if(S.status==='playing'&&S.phase==='jogar'&&S.players[S.turn]?.bot&&S.players[S.turn].hand.length&&S.players[S.turn].hand.every(c=>cartaSubstituiCoringa(S,c)))status='Robô sem descarte permitido: aguardando jogada válida.';
   const n=S.players.length;
   const base=i>=0?i:0;
   const AREA_BY_COUNT={
