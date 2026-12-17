@@ -1101,13 +1101,14 @@ function startRound(S){
   S.dealer=dealer; S.turn=first; S.phase='comprar'; S.status='playing';
   S.round=(S.round||0)+1; S.turnMelded=false; S.pendingDiscard=null; S.pendingJoker=null;
   S.winner=null; S.summary=null; S.lixoBloqueado=null; S.comLicenca=null; S.abertura=true;
-  S.passouMonte=[]; S.swapInfo=null;
+  S.passouMonte=[]; S.swapInfo=null; S.jokerSwaps=[];
   log(S,'Rodada '+S.round+' começou. Vez de '+S.players[first].name+'.');
 }
 
 // Tira um jogador da rodada em andamento: as cartas dele saem do jogo, inclusive as que ele descartou
 function dropFromRound(S,idx){
   const P=S.players[idx];
+  if(S.turn===idx&&S.pendingJoker){while(trocasPendentes(S).length){if(devolverCoringa(S,idx))break;} registrarTrocas(S,[]);}
   P.inRound=false; P.hand=[];
   S.discard=S.discard.filter(c=>c.by!==P.id);
   if(S.status==='playing' && S.turn===idx){
@@ -1140,6 +1141,7 @@ function removePlayerById(S,id){
 function resetRoom(S,notice){
   S.status='lobby'; S.round=0; S.dealer=null; S.deck=[]; S.discard=[]; S.melds=[];
   S.winner=null; S.summary=null; S.turnMelded=false; S.pendingDiscard=null; S.pendingJoker=null;
+  S.jokerSwaps=[]; S.swapInfo=null;
   S.players=[]; S.host=null; S.notice=notice||null; S.log=[]; S.msgs=[]; S.historico=[];
 }
 
@@ -1314,7 +1316,7 @@ function meld(S,i,ids){
   S.melds.push({owner:i,...m});
   S.turnMelded=true;
   if(ids.includes(S.pendingDiscard)) S.pendingDiscard=null;
-  if(S.pendingJoker && allCards(m).some(c=>c.id===S.pendingJoker)) S.pendingJoker=null;
+  concluirCoringas(S,ids);
   log(S,P.name+' baixou um jogo.');
   if(!P.hand.length) endRound(S,i,semCompra);
 }
@@ -1335,7 +1337,7 @@ function layoff(S,i,cardIds,mi){
   S.melds[mi]={owner:m.owner,...nm};
   P.hand=P.hand.filter(c=>!ids.includes(c.id));
   if(ids.includes(S.pendingDiscard)) S.pendingDiscard=null;
-  if(S.pendingJoker && allCards(nm).some(c=>c.id===S.pendingJoker)) S.pendingJoker=null;
+  concluirCoringas(S,ids);
   log(S,P.name+(cards.length>1?' encaixou '+cards.length+' cartas.':' encaixou uma carta.'));
   if(!P.hand.length) endRound(S,i,semCompra);
 }
@@ -1355,47 +1357,94 @@ function canBaixar(S,P){
   if(pend) return !!findMeldWith(P.hand.filter(c=>c.id!==pend.id), pend);
   return !!findMeld(P.hand);
 }
+// Mantém o campo legado pendingJoker para a interface e salas antigas.
+function trocasPendentes(S){
+  if(Array.isArray(S.jokerSwaps)&&S.jokerSwaps.length)return S.jokerSwaps;
+  return S.pendingJoker&&S.swapInfo?[S.swapInfo]:[];
+}
+function registrarTrocas(S,trocas){
+  S.jokerSwaps=trocas;
+  S.pendingJoker=trocas[0]?.jokerId||null;
+  S.swapInfo=trocas[0]||null;
+}
+function concluirCoringas(S,ids){
+  registrarTrocas(S,trocasPendentes(S).filter(t=>!ids.includes(t.jokerId)));
+}
+// Busca um plano legal para usar todos os coringas pendentes, inclusive em conjunto.
+// Opera apenas em cópias; não modifica a mesa real.
+function planoCoringas(hand,melds,pendentes){
+  if(!pendentes.length)return true;
+  const alvo=pendentes[0];
+  const j=hand.find(c=>c.id===alvo);
+  if(!j)return false;
+  const outras=hand.filter(c=>c.id!==alvo);
+  const tenta=(cards,mi)=>{
+    const ids=cards.map(c=>c.id),resto=hand.filter(c=>!ids.includes(c.id));
+    const bater=resto.length===0||(resto.length===1&&!cartaSubstituiCoringa({melds},resto[0]));
+    const jogo=mi<0?makeMeld(cards,bater):layoffNm(melds[mi],cards,bater);
+    if(!jogo)return false;
+    const mesa=melds.slice();
+    if(mi<0)mesa.push(jogo);else mesa[mi]=jogo;
+    return planoCoringas(resto,mesa,pendentes.filter(id=>!ids.includes(id)));
+  };
+  const busca=(inicio,cards)=>{
+    if(cards.length>=3&&tenta(cards,-1))return true;
+    for(let mi=0;mi<melds.length;mi++)if(tenta(cards,mi))return true;
+    for(let k=inicio;k<outras.length;k++)if(busca(k+1,[...cards,outras[k]]))return true;
+    return false;
+  };
+  return busca(0,[j]);
+}
+function podeConcluirTrocas(hand,melds,pendentes){
+  if(planoCoringas(hand,melds,pendentes))return true;
+  // Uma troca inicial pode depender de recuperar outro coringa antes de baixar.
+  if(pendentes.length>=4)return false;
+  for(const c of hand){
+    if(c.j)continue;
+    for(let mi=0;mi<melds.length;mi++){
+      const m=melds[mi];
+      if(m.type!=='run'||m.suit!==c.s)continue;
+      const it=m.items.find(x=>x.c.j&&x.v===vOf(c,m.ah)&&!pendentes.includes(x.c.id));
+      if(!it)continue;
+      const mesa=melds.slice();mesa[mi]={...m,items:m.items.map(x=>x===it?{...x,c}:x)};
+      const mao=hand.filter(x=>x.id!==c.id).concat(it.c);
+      if(podeConcluirTrocas(mao,mesa,[...pendentes,it.c.id]))return true;
+    }
+  }
+  return false;
+}
 function swapJoker(S,i,cardId,mi){
-  if(!isMyTurn(S,i)) return 'Não é sua vez.';
-  if(S.phase!=='jogar') return 'Compre uma carta antes.';
-  const P=S.players[i];
-  const card=P.hand.find(c=>c.id===cardId);
-  const m=S.melds[mi];
-  if(!card||!m) return 'Seleção inválida.';
-  if(card.j || m.type!=='run' || card.s!==m.suit) return 'Essa carta não serve para trocar o coringa.';
-  const v=vOf(card,m.ah);
-  const it=m.items.find(x=>x.c.j && x.v===v);
-  if(!it) return 'Esse coringa não pode ser trocado por essa carta.';
-  const joker=it.c;
-  const bater=(P.hand.length-1)<=1;
-  const semNatural=P.hand.filter(c=>c.id!==cardId);
-  // Permite recuperar o coringa para encaixá-lo JUNTO com outra carta da mão
-  // em qualquer jogo já baixado (inclusive de adversários), na mesma jogada.
-  // A obrigação de usar o coringa antes de descartar permanece inalterada.
-  const usa = S.melds.some(mm=>layoffNm(mm,joker,bater)) ||
-    !!findMeldWith(semNatural, joker) ||
-    semNatural.some(outra=>S.melds.some(mm=>layoffNm(mm,[joker,outra],(semNatural.length-1)<=1)));
-  if(!usa) return 'Você só pode pegar o coringa se conseguir usá-lo em algum jogo nesta jogada.';
-  it.c=card;
-  P.hand=P.hand.filter(c=>c.id!==cardId);
-  P.hand.push(joker);
-  S.pendingJoker=joker.id;
-  S.swapInfo={mi:mi,natId:card.id,jokerId:joker.id};
-  if(S.pendingDiscard===cardId) S.pendingDiscard=null;
+  if(!isMyTurn(S,i))return 'Não é sua vez.';
+  if(S.phase!=='jogar')return 'Compre uma carta antes.';
+  const P=S.players[i],card=P.hand.find(c=>c.id===cardId),m=S.melds[mi];
+  if(!card||!m)return 'Seleção inválida.';
+  if(card.j||m.type!=='run'||card.s!==m.suit)return 'Essa carta não serve para trocar o coringa.';
+  const it=m.items.find(x=>x.c.j&&x.v===vOf(card,m.ah));
+  if(!it)return 'Esse coringa não pode ser trocado por essa carta.';
+  const joker=it.c,trocas=trocasPendentes(S);
+  const mao=P.hand.filter(c=>c.id!==cardId).concat(joker);
+  const mesa=S.melds.slice();mesa[mi]={...m,items:m.items.map(x=>x===it?{...x,c:card}:x)};
+  if(!podeConcluirTrocas(mao,mesa,[...trocas.map(t=>t.jokerId),joker.id]))return 'Você só pode pegar o coringa se conseguir usar os coringas recuperados nesta jogada.';
+  const eraLixo=S.pendingDiscard===cardId;
+  it.c=card;P.hand=mao;
+  registrarTrocas(S,[...trocas,{mi,natId:cardId,jokerId:joker.id,eraLixo}]);
+  if(eraLixo)S.pendingDiscard=null;
   log(S,P.name+' retirou um coringa da mesa.');
 }
-function devolverCoringa(S,i){
-  if(!isMyTurn(S,i)) return 'Não é sua vez.';
-  if(!S.pendingJoker || !S.swapInfo) return 'Nenhum coringa para devolver.';
-  const P=S.players[i]; const info=S.swapInfo;
-  const m=S.melds[info.mi];
-  const joker=P.hand.find(c=>c.id===info.jokerId);
-  const nat=m && m.items.find(it=>it.c.id===info.natId);
-  if(!joker||!nat) return 'Não foi possível devolver o coringa.';
-  const natCard=nat.c;
-  nat.c=joker;
+function devolverCoringa(S,i,escolhido=null){
+  if(!isMyTurn(S,i))return 'Não é sua vez.';
+  const P=S.players[i],trocas=trocasPendentes(S);
+  if(!trocas.length)return 'Nenhum coringa para devolver.';
+  const alvo=escolhido?trocas.find(t=>t.jokerId===escolhido):trocas[trocas.length-1];
+  if(!alvo)return 'Selecione um coringa recuperado.';
+  const m=S.melds[alvo.mi],joker=P.hand.find(c=>c.id===alvo.jokerId);
+  const nat=m&&m.items.find(it=>it.c.id===alvo.natId);
+  if(!joker||!nat)return 'Não foi possível devolver o coringa.';
+  if(alvo.eraLixo&&S.pendingDiscard&&S.pendingDiscard!==alvo.natId)return 'Resolva primeiro a carta pendente do lixo.';
+  const natCard=nat.c;nat.c=joker;
   P.hand=P.hand.filter(c=>c.id!==joker.id).concat(natCard);
-  S.pendingJoker=null; S.swapInfo=null;
+  if(alvo.eraLixo)S.pendingDiscard=natCard.id;
+  registrarTrocas(S,trocas.filter(t=>t!==alvo));
   log(S,P.name+' devolveu o coringa ao jogo.');
 }
 // Regra da mesa: uma carta natural que substitui qualquer coringa baixado
@@ -1438,6 +1487,7 @@ function discard(S,i,cardId){
 
 function devolverLixo(S,i){
   if(!isMyTurn(S,i)) return 'Não é sua vez.';
+  if(S.pendingJoker)return 'Use ou devolva os coringas recuperados primeiro.';
   if(!S.pendingDiscard) return 'Nenhuma carta do lixo para devolver.';
   const P=S.players[i];
   const c=P.hand.find(x=>x.id===S.pendingDiscard);
@@ -1760,7 +1810,7 @@ function checarJanela(){
 function doMeld(){ doAct((S,i)=>meld(S,i,[...sel])); }
 function doLayoff(mi){ doAct((S,i)=>{ const ids=[...sel]; if(!ids.length) return 'Selecione as cartas para encaixar.'; return layoff(S,i,ids,mi); }); }
 function doSwap(mi){ doAct((S,i)=>{ const ids=[...sel]; if(ids.length!==1) return 'Selecione a carta natural para trocar.'; return swapJoker(S,i,ids[0],mi); }); }
-function doDevolverCoringa(){ doAct((S,i)=>devolverCoringa(S,i)); }
+function doDevolverCoringa(){ doAct((S,i)=>devolverCoringa(S,i,sel.size===1?[...sel][0]:null)); }
 function doDevolver(){ doAct((S,i)=>devolverLixo(S,i)); }
 function doDiscard(){ doAct((S,i)=>{ const ids=[...sel]; if(ids.length!==1) return 'Selecione uma carta para descartar.'; return discard(S,i,ids[0]); }); }
 function say(text){
