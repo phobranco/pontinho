@@ -939,16 +939,34 @@ function pontProcessMessages(S){
 const expandidos=new Set();
 function toggleFan(mi){ if(expandidos.has(mi)) expandidos.delete(mi); else expandidos.add(mi); render(); }
 
+// Controle otimista por revisão, sem alteração do esquema do banco.
+class ConflitoMesa extends Error{constructor(){super('Mesa atualizada por outro jogador.');this.name='ConflitoMesa';}}
 function makeRef(id){
+  const revisoes=new WeakMap(),url=SB_URL+'/rest/v1/mesas';
   return {
     async get(){
-      const r=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${id}&select=data`,{headers:SBH,cache:'no-store'});
-      if(!r.ok) throw new Error('get');
-      const j=await r.json(); return j[0]?j[0].data:null;
+      const r=await fetch(url+'?id=eq.'+encodeURIComponent(id)+'&select=data,updated_at',{headers:SBH,cache:'no-store'});
+      if(!r.ok)throw new Error('get');
+      const j=await r.json(),row=j[0];
+      if(!row)return null;
+      if(row.data&&typeof row.data==='object')revisoes.set(row.data,row.updated_at);
+      return row.data;
     },
-    async set(S){
-      const r=await fetch(`${SB_URL}/rest/v1/mesas`,{method:'POST',headers:{...SBH,Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id,data:S,updated_at:new Date().toISOString()})});
-      if(!r.ok) throw new Error('set');
+    async set(S,base){
+      if(base===undefined){
+        const r=await fetch(url,{method:'POST',headers:{...SBH,Prefer:'return=minimal'},body:JSON.stringify({id,data:S,updated_at:new Date().toISOString()})});
+        if(!r.ok)throw new Error('create');
+        return;
+      }
+      if(!base||!revisoes.has(base))throw new ConflitoMesa();
+      const rev=revisoes.get(base),filtro=rev==null?'is.null':'eq.'+encodeURIComponent(rev);
+      const nova=new Date(Math.max(Date.now(),(Date.parse(rev)||0)+1)).toISOString();
+      const r=await fetch(url+'?id=eq.'+encodeURIComponent(id)+'&updated_at='+filtro,{
+        method:'PATCH',headers:{...SBH,Prefer:'return=representation'},body:JSON.stringify({data:S,updated_at:nova})
+      });
+      if(!r.ok)throw new Error('set');
+      const rows=await r.json();
+      if(!Array.isArray(rows)||rows.length!==1)throw new ConflitoMesa();
     }
   };
 }
@@ -1695,7 +1713,7 @@ async function botStep(){
     const cards=top&&findMeldWith(S.players[k].hand,top);
     const direto=cards&&!louca(S,k,cards.map(c=>c.id));
     if(!direto){const plano=planoLouca(S,k);if(plano)Object.assign(S,plano);else passarLouca(S,k);}
-    if(ref===sala)await sala.set(S);return;
+    if(ref===sala)await sala.set(S,latest);return;
   }
   const i=S.turn, P=S.players[i];
   if(!P||!P.bot) return;
@@ -1726,7 +1744,7 @@ async function botStep(){
     }else erro=drawDeck(S,i);
   }
   if(erro){
-    if(S.phase==='comprar'&&!S.deck.length&&S.discard.length<=1&&!passarMonte(S,i)){if(ref===sala)await sala.set(S);return;}
+    if(S.phase==='comprar'&&!S.deck.length&&S.discard.length<=1&&!passarMonte(S,i)){if(ref===sala)await sala.set(S,latest);return;}
     console.warn('Robô: '+erro);return;
   }
   for(let g=0; g<6 && S.status==='playing'; g++){
@@ -1745,12 +1763,12 @@ async function botStep(){
     if(best&&!S.pendingJoker&&!S.pendingDiscard)erro=discard(S,i,best.id);
     else {
       const resolvido=resolverCoringasBot(S,i,lv);
-      if(resolvido){if(ref===sala)await sala.set(resolvido);return;}
+      if(resolvido){if(ref===sala)await sala.set(resolvido,latest);return;}
       erro='Nenhuma sequência de jogadas legais encontrada.';
     }
   }
   if(erro)console.warn('Robô: '+erro);
-  if(ref===sala&&JSON.stringify(S)!==JSON.stringify(latest))await sala.set(S);
+  if(ref===sala&&JSON.stringify(S)!==JSON.stringify(latest))await sala.set(S,latest);
 }
 function removeBot(id){
   doAct((S)=>{
@@ -1774,18 +1792,31 @@ function addBot(lv){
 }
 
 /* ---------- ações ligadas aos botões ---------- */
+let acaoEmCurso=null;
 async function doAct(fn,needSeat=true){
-  if(!ref) return;
-  const latest=await ref.get().catch(()=>null);
-  if(!latest) return toast('Mesa não encontrada.');
-  const S=JSON.parse(JSON.stringify(latest));
-  const i=meIdx(S);
-  if(needSeat && i<0) return toast('Você não está nesta mesa.');
-  const err=fn(S,i);
-  if(err) return toast(err);
-  sel.clear();
-  try{ await ref.set(S); cur=S; render(); }
-  catch(e){ toast('Não foi possível salvar. Tente de novo.'); }
+  if(!ref)return;
+  const sala=ref;
+  if(acaoEmCurso===sala)return toast('Aguarde a ação anterior.');
+  acaoEmCurso=sala;
+  try{
+    const latest=await sala.get();
+    if(ref!==sala)return;
+    if(!latest)return toast('Mesa não encontrada.');
+    const S=JSON.parse(JSON.stringify(latest));
+    const i=meIdx(S);
+    if(needSeat&&i<0)return toast('Você não está nesta mesa.');
+    const err=fn(S,i);
+    if(err)return toast(err);
+    if(JSON.stringify(S)===JSON.stringify(latest))return;
+    await sala.set(S,latest);
+    if(ref!==sala)return;
+    sel.clear();cur=S;render();
+  }catch(e){
+    if(ref!==sala)return;
+    toast(e instanceof ConflitoMesa?'A mesa mudou. Confira a jogada e tente novamente.':'Não foi possível salvar. Tente de novo.');
+    if(acaoEmCurso===sala)acaoEmCurso=null;
+    await poll();
+  }finally{if(acaoEmCurso===sala)acaoEmCurso=null;}
 }
 function join(){
   const name=($('#nm').value||'').trim().slice(0,20);
@@ -1872,6 +1903,7 @@ function checarJanela(){
   if(leader<0 || cur.players[leader].id!==me) return;
   doAct((S)=>{
     if(S.phase!=='janela'||!S.janela||Date.now()<S.janela.ate) return;
+    if(S.players.find(p=>!p.bot&&!p.dc)?.id!==me)return;
     S.janela.dec=[...S.janela.cand]; finalizarJanela(S);
   },false);
 }
@@ -1911,12 +1943,13 @@ async function presence(){
 }
 async function sweep(){
   if(!mesaId||!cur||meIdx(cur)<0) return;
-  const pres=await presence(); if(!pres) return;
+  const sala=ref;
+  const pres=await presence(); if(!pres||ref!==sala) return;
   const now=Date.now();
   const stale=id=>now-(pres[id]||0)>DC_MS;
   const need=cur.players.some(p=>!p.bot && stale(p.id)!==!!p.dc);
   if(!need) return;
-  const latest=await ref.get().catch(()=>null); if(!latest) return;
+  const latest=await sala.get().catch(()=>null); if(!latest||ref!==sala) return;
   const S=JSON.parse(JSON.stringify(latest));
   let changed=false;
   for(const id of S.players.filter(p=>!p.bot).map(p=>p.id)){
@@ -1934,7 +1967,7 @@ async function sweep(){
       log(S,P.name+' voltou para a mesa.');
     }
   }
-  if(changed){ try{ await ref.set(S); cur=S; render(); }catch(e){} }
+  if(changed&&ref===sala){try{await sala.set(S,latest);if(ref===sala){cur=S;render();}}catch(e){if(!(e instanceof ConflitoMesa))console.warn('Presença:',e);}}
 }
 
 /* ---------- mesas e rota ---------- */
@@ -1986,10 +2019,16 @@ async function refreshList(){
     if(txt!==lastList){ lastList=txt; listRows=rows; if(!mesaId){ const name=$('#mn')?.value, city=$('#v5-cidade')?.value, active=document.activeElement?.id; renderList(); if(name!==undefined && $('#mn')) $('#mn').value=name; if(city && $('#v5-cidade')) $('#v5-cidade').value=city; if(active==='mn' && $('#mn')) $('#mn').focus(); } }
   }catch(e){}
 }
+let consultaEmCurso=null;
 async function poll(){
   if(!mesaId||!ref) return refreshList();
+  const alvo=ref;
+  if(consultaEmCurso===alvo)return;
+  consultaEmCurso=alvo;
   try{
-    const v=await ref.get();
+    const sala=ref;
+    const v=await sala.get();
+    if(ref!==sala||acaoEmCurso===sala)return;
     loaded=true;
     const txt=JSON.stringify(v);
     if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null;
@@ -1999,6 +2038,7 @@ async function poll(){
     }
     scheduleBot();
   }catch(e){console.error('Atualização da mesa:',e);}
+  finally{if(consultaEmCurso===alvo)consultaEmCurso=null;}
 }
 setInterval(async()=>{
   tickN++;
