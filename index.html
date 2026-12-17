@@ -873,7 +873,7 @@ function pontRegrasMenu(S){
  sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas sobrando nas pontas só são aceitos na jogada de batida.')+
  sec('6. Coringas e substituição','O coringa de uma sequência representa uma carta específica. Para retirá-lo de um jogo já baixado, inclusive de outro jogador, é preciso colocar exatamente a carta natural que ele representa. O coringa recuperado deve ser usado em uma jogada válida; o jogo permite devolvê-lo quando a substituição não for concluída.')+
  sec('7. Encaixar cartas','É possível encaixar uma ou mais cartas em jogos baixados, teus ou de outros participantes, desde que o conjunto continue formando uma trinca ou sequência válida.')+
- sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. <b>Em desenvolvimento:</b> reconhecer a batida que depende de recuperar um coringa de outro jogo antes de concluir a louca. A regra combinada permite pegar primeiro, fazer a substituição e devolver as cartas se desistir, sem penalidade.')+
+ sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. Para recuperar coringas na louca, selecione também as cartas naturais que deseja substituir. A troca e o jogo são validados juntos, com ou sem batida. Se a jogada não for válida ou for recusada, nenhuma carta é retirada.')+
  sec('9. Batida e com licença','A rodada termina quando um participante fica sem cartas. É possível bater baixando ou encaixando cartas e, conforme a jogada, descartando a última carta. A batida sem descarte é indicada como “com licença”.')+
  sec('10. Pontuação','Todos começam com 99 pontos. Ao final de cada rodada, quem não bateu perde a soma das cartas que restaram na mão: 2 a 10 valem o número impresso; J, Q e K valem 10; ás vale 15; coringa vale 20. A pontuação não fica negativa.')+
  sec('11. Eliminação e retorno','Quem chega a zero fica fora das rodadas seguintes. Entre rodadas, a opção de voltar à partida permite retornar com a menor pontuação entre os jogadores ainda ativos.')+
@@ -1246,30 +1246,76 @@ function takeDiscard(S,i){
   S.pendingDiscard=c.id; S.phase='jogar'; S.abertura=false;
   log(S,S.players[i].name+' pegou o lixo.');
 }
+// Plano atômico: a carta do lixo e todas as substituições só entram na mesa
+// quando a jogada inteira for válida. A recusa não altera cartas nem pontos.
+function planoLouca(S,i,escolhidas=null){
+  const P=S.players[i],top=S.discard[S.discard.length-1];
+  if(!P||!top)return null;
+  const escolhidos=escolhidas===null?null:new Set(escolhidas);
+  if(escolhidos&&[...escolhidos].some(id=>!P.hand.some(c=>c.id===id)))return null;
+  const base=JSON.parse(JSON.stringify(S));
+  base.players[i].hand.push(base.discard.pop());
+  const visit=(T,trocas)=>{
+    const mao=T.players[i].hand, lixo=mao.find(c=>c.id===top.id);
+    if(!lixo)return null;
+    const outras=mao.filter(c=>c.id!==top.id);
+    const obrig=trocas.map(t=>t.jokerId);
+    const usados=trocas.map(t=>t.natId);
+    const tenta=(cards)=>{
+      const ids=cards.map(c=>c.id);
+      if(!obrig.every(id=>ids.includes(id)))return null;
+      if(escolhidos&&(![...escolhidos].every(id=>ids.includes(id)||usados.includes(id))||
+        ids.some(id=>id!==top.id&&!obrig.includes(id)&&!escolhidos.has(id))))return null;
+      const resto=mao.filter(c=>!ids.includes(c.id));
+      const bater=resto.length===0||(resto.length===1&&!cartaSubstituiCoringa(T,resto[0]));
+      const m=makeMeld(cards,bater);
+      if(!m)return null;
+      // Uma última natural protegida fica na mão: não pode ser descartada para bater.
+      const R=JSON.parse(JSON.stringify(T));
+      R.players[i].hand=resto;R.melds.push({owner:i,...m});
+      log(R,P.name+' fez LOUCA!'+(trocas.length?' Recuperou '+trocas.length+' coringa(s).':''));
+      if(resto.length===1&&!cartaSubstituiCoringa(R,resto[0])){
+        const d=R.players[i].hand.pop();d.by=P.id;R.discard.push(d);
+      }
+      if(!R.players[i].hand.length)endRound(R,i,false);
+      else finalizarJanela(R);
+      return R;
+    };
+    const busca=(k,cards)=>{
+      if(cards.length>=3){const fim=tenta(cards);if(fim)return fim;}
+      for(let n=k;n<outras.length;n++){const fim=busca(n+1,[...cards,outras[n]]);if(fim)return fim;}
+      return null;
+    };
+    const direto=busca(0,[lixo]);
+    if(direto)return direto;
+    if(trocas.length>=4)return null;
+    for(const c of mao){
+      if(c.j||c.id===top.id||(escolhidos&&!escolhidos.has(c.id)))continue;
+      for(let mi=0;mi<T.melds.length;mi++){
+        const m=T.melds[mi];if(m.type!=='run'||m.suit!==c.s)continue;
+        const pos=m.items.findIndex(it=>it.c.j&&it.v===vOf(c,m.ah));
+        if(pos<0)continue;
+        const R=JSON.parse(JSON.stringify(T)),it=R.melds[mi].items[pos],j=it.c;
+        it.c=R.players[i].hand.find(x=>x.id===c.id);
+        R.players[i].hand=R.players[i].hand.filter(x=>x.id!==c.id).concat(j);
+        const fim=visit(R,[...trocas,{natId:c.id,jokerId:j.id}]);if(fim)return fim;
+      }
+    }
+    return null;
+  };
+  return visit(base,[]);
+}
 function louca(S,i,escolhidas=null){
-  if(!pontLoucaOn(S)) return 'A louca está desativada nesta mesa.';
-  if(S.status!=='playing') return 'Não é hora de louca.';
-  if(S.phase!=='janela' || !S.janela) return 'Não há lixo para pegar na louca agora.';
-  const PL=S.players[i];
-  if(!S.janela.cand.includes(PL.id) || S.janela.dec.includes(PL.id)) return 'Você não pode pegar este lixo.';
-  if(!S.discard.length) return 'O lixo está vazio.';
-  const ids=escolhidas||[...sel];
-  if(!ids.length) return 'Selecione as cartas do jogo que vai baixar com a carta do lixo.';
+  if(!pontLoucaOn(S))return 'A louca está desativada nesta mesa.';
+  if(S.status!=='playing'||S.phase!=='janela'||!S.janela)return 'Não há lixo para pegar na louca agora.';
   const P=S.players[i];
-  const cards=ids.map(id=>P.hand.find(c=>c.id===id)).filter(Boolean);
-  if(cards.length!==ids.length) return 'Carta inválida.';
-  const top=S.discard[S.discard.length-1];
-  const restantes=P.hand.length-cards.length;
-  const bater=restantes<=1;
-  const m=makeMeld(cards.concat(top),bater);
-  if(!m) return 'Esse jogo não é válido com a carta do lixo.';
-  P.hand=P.hand.filter(c=>!ids.includes(c.id));
-  S.discard.pop();
-  S.melds.push({owner:i,...m});
-  log(S,P.name+' fez LOUCA!');
-  if(restantes===1){ S.discard.push(P.hand.pop()); }
-  if(!P.hand.length) endRound(S,i,false);
-  else if(S.status==='playing') finalizarJanela(S);
+  if(!P||!S.janela.cand.includes(P.id)||S.janela.dec.includes(P.id))return 'Você não pode pegar este lixo.';
+  if(!S.discard.length)return 'O lixo está vazio.';
+  const ids=escolhidas===null?[...sel]:escolhidas;
+  if(!ids.length)return 'Selecione as cartas do jogo, incluindo as naturais que deseja trocar por coringas.';
+  const plano=planoLouca(S,i,ids);
+  if(!plano)return 'Essa louca não forma uma jogada válida. Nenhuma carta foi retirada.';
+  Object.assign(S,plano);
 }
 // Fecha a janela do lixo e passa a vez para o jogador seguinte ao que descartou
 function finalizarJanela(S){
@@ -1413,6 +1459,47 @@ function podeConcluirTrocas(hand,melds,pendentes){
   }
   return false;
 }
+function resolverCoringasBot(S,i,lv){
+  const visit=(estado,depth)=>{
+    const P=estado.players[i];
+    if(estado.status!=='playing')return estado;
+    if(depth>12)return null;
+    if(!estado.pendingJoker&&!estado.pendingDiscard){
+      const d=chooseDiscard(estado,P,lv);
+      if(d){const T=JSON.parse(JSON.stringify(estado));if(!discard(T,i,d.id))return T;}
+    }
+    const obrig=estado.pendingDiscard||estado.pendingJoker;
+    if(obrig){
+      const alvo=P.hand.find(c=>c.id===obrig);
+      if(alvo){
+        const outras=P.hand.filter(c=>c.id!==obrig);
+        const busca=(k,cards)=>{
+          const ids=cards.map(c=>c.id);
+          if(cards.length>=3){
+            const T=JSON.parse(JSON.stringify(estado));
+            if(!meld(T,i,ids)){const fim=visit(T,depth+1);if(fim)return fim;}
+          }
+          for(let mi=0;mi<estado.melds.length;mi++){
+            const T=JSON.parse(JSON.stringify(estado));
+            if(!layoff(T,i,ids,mi)){const fim=visit(T,depth+1);if(fim)return fim;}
+          }
+          for(let n=k;n<outras.length;n++){const fim=busca(n+1,[...cards,outras[n]]);if(fim)return fim;}
+          return null;
+        };
+        const fim=busca(0,[alvo]);if(fim)return fim;
+      }
+    }
+    if(trocasPendentes(estado).length<4)for(const c of P.hand){
+      if(!cartaSubstituiCoringa(estado,c))continue;
+      for(let mi=0;mi<estado.melds.length;mi++){
+        const T=JSON.parse(JSON.stringify(estado));
+        if(!swapJoker(T,i,c.id,mi)){const fim=visit(T,depth+1);if(fim)return fim;}
+      }
+    }
+    return null;
+  };
+  return visit(S,0);
+}
 function swapJoker(S,i,cardId,mi){
   if(!isMyTurn(S,i))return 'Não é sua vez.';
   if(S.phase!=='jogar')return 'Compre uma carta antes.';
@@ -1471,7 +1558,7 @@ function discard(S,i,cardId){
   const cand=[];
   if(pontLoucaOn(S)) for(let d=1;d<S.players.length;d++){
     const k=(i+d)%S.players.length,p=S.players[k];
-    if(k===proximo||!p.inRound||p.score<=0||!podeLouca(p.hand,card))continue;
+    if(k===proximo||!p.inRound||p.score<=0||(!podeLouca(p.hand,card)&&!planoLouca(S,k)))continue;
     if(p.bot && Math.random()>perfilBot(p).louca)continue;
     cand.push(p.id);
   }
@@ -1606,7 +1693,8 @@ async function botStep(){
     if(k<0)return;
     const top=S.discard[S.discard.length-1];
     const cards=top&&findMeldWith(S.players[k].hand,top);
-    if(!cards||louca(S,k,cards.map(c=>c.id)))passarLouca(S,k);
+    const direto=cards&&!louca(S,k,cards.map(c=>c.id));
+    if(!direto){const plano=planoLouca(S,k);if(plano)Object.assign(S,plano);else passarLouca(S,k);}
     if(ref===sala)await sala.set(S);return;
   }
   const i=S.turn, P=S.players[i];
@@ -1654,31 +1742,11 @@ async function botStep(){
   }
   if(S.status==='playing' && S.phase==='jogar'){
     const best=chooseDiscard(S,P,lv);
-    if(best) erro=discard(S,i,best.id);
+    if(best&&!S.pendingJoker&&!S.pendingDiscard)erro=discard(S,i,best.id);
     else {
-      // Só tenta uma troca legal quando não existe descarte permitido.
-      for(const c of [...P.hand]){
-        if(S.pendingJoker||!cartaSubstituiCoringa(S,c))continue;
-        for(let mi=0;mi<S.melds.length;mi++){
-          const tentativa=JSON.parse(JSON.stringify(S));
-          if(swapJoker(tentativa,i,c.id,mi))continue;
-          const tp=tentativa.players[i], j=tp.hand.find(x=>x.id===tentativa.pendingJoker);
-          if(!j)continue;
-          const opcoes=[[j],...tp.hand.filter(x=>x.id!==j.id).map(x=>[j,x])];
-          let resolveu=false;
-          for(const cards of opcoes){
-            for(let m=0;m<tentativa.melds.length;m++){
-              if(!layoff(tentativa,i,cards.map(x=>x.id),m)){resolveu=true;break;}
-            }
-            if(resolveu)break;
-          }
-          if(!resolveu){const jogo=findMeldWith(tp.hand.filter(x=>x.id!==j.id),j);if(jogo)resolveu=!meld(tentativa,i,[j.id,...jogo.map(x=>x.id)]);}
-          if(!resolveu||tentativa.pendingJoker)continue;
-          if(tentativa.status==='playing'){const d=chooseDiscard(tentativa,tp,lv);if(!d||discard(tentativa,i,d.id))continue;}
-          if(ref===sala)await sala.set(tentativa);return;
-        }
-      }
-      erro='Nenhum descarte permitido.';
+      const resolvido=resolverCoringasBot(S,i,lv);
+      if(resolvido){if(ref===sala)await sala.set(resolvido);return;}
+      erro='Nenhuma sequência de jogadas legais encontrada.';
     }
   }
   if(erro)console.warn('Robô: '+erro);
