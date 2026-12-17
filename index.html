@@ -1531,9 +1531,27 @@ async function botStep(){
   let erro=null;
   if(S.phase==='comprar'){
     const top=S.discard[S.discard.length-1];
-    const withTop=(top && lv>=2) ? findMeldWith(P.hand,top) : null;
+    const monteVazio=!S.deck.length;
+    const withTop=(top && (lv>=2 || monteVazio)) ? findMeldWith(P.hand,top) : null;
     if(withTop && !takeDiscard(S,i)){ if(meld(S,i,[...withTop.map(c=>c.id),top.id])){devolverLixo(S,i);erro=drawDeck(S,i);} }
-    else erro=drawDeck(S,i);
+    else if(monteVazio && top && S.lixoBloqueado!==P.id){
+      // Com o monte vazio, também considera encaixe legal do lixo em jogo da mesa.
+      const opcoes=[[top]];
+      const rec=(start,combo)=>{
+        if(combo.length)opcoes.push([top,...combo]);
+        if(combo.length===3)return;
+        for(let k=start;k<P.hand.length;k++)rec(k+1,[...combo,P.hand[k]]);
+      };
+      rec(0,[]);
+      let encaixe=null;
+      for(const cards of opcoes){
+        const mi=S.melds.findIndex(m=>layoffNm(m,cards,P.hand.length+1-cards.length<=1));
+        if(mi>=0){encaixe={ids:cards.map(c=>c.id),mi};break;}
+      }
+      if(encaixe && !takeDiscard(S,i)){
+        if(layoff(S,i,encaixe.ids,encaixe.mi)){devolverLixo(S,i);erro=drawDeck(S,i);}
+      }else erro=drawDeck(S,i);
+    }else erro=drawDeck(S,i);
   }
   if(erro){console.warn('Robô: '+erro);return;}
   for(let g=0; g<6 && S.status==='playing'; g++){
