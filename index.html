@@ -870,10 +870,10 @@ function pontRegrasMenu(S){
  sec('2. Início da rodada','Cada participante ativo recebe nove cartas. O primeiro jogador da rodada é o seguinte ao distribuidor. O distribuidor muda a cada rodada.')+
  sec('3. Sua vez de jogar','Na sua vez, compre uma carta do monte ou pegue a última carta do lixo. Depois, você pode baixar jogos válidos, encaixar cartas nos jogos da mesa ou trocar um coringa conforme as regras. Para terminar a vez, descarte uma carta. A carta retirada do lixo precisa ser utilizada em um jogo; se não for possível, use a opção de devolução.')+
  sec('4. Trincas','Uma trinca é formada por três cartas de mesmo valor e naipes diferentes. Na implementação atual, trincas não usam coringa.')+
- sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas nas pontas só são aceitos na batida da própria vez: baixando todas as cartas ou deixando uma única carta que possa ser descartada. Na louca, coringa na ponta não é permitido.')+
+ sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas nas pontas só são aceitos na batida da própria vez: baixando todas as cartas ou deixando uma única carta que possa ser descartada. Na louca, coringa na ponta só é permitido quando o jogo baixado com a carta do lixo deixa a mão vazia, sem descarte.')+
  sec('6. Coringas e substituição','O coringa de uma sequência representa uma carta específica. Para retirá-lo de um jogo já baixado, inclusive de outro jogador, é preciso colocar exatamente a carta natural que ele representa. O coringa recuperado deve ser usado em uma jogada válida; o jogo permite devolvê-lo quando a substituição não for concluída.')+
  sec('7. Encaixar cartas','É possível encaixar uma ou mais cartas em jogos baixados, teus ou de outros participantes, desde que o conjunto continue formando uma trinca ou sequência válida.')+
- sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. Para recuperar coringas na louca, selecione também as cartas naturais que deseja substituir. A troca e o jogo são validados juntos, com ou sem batida. Se a jogada não for válida ou for recusada, nenhuma carta é retirada.')+
+ sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. Para recuperar coringas na louca, selecione também as cartas naturais que deseja substituir. A troca e o jogo são validados juntos, com ou sem batida. Não existe descarte na louca: para bater, todas as cartas da mão devem ser utilizadas. Se a jogada não for válida ou for recusada, nenhuma carta é retirada.')+
  sec('9. Batida e com licença','A rodada termina quando um participante fica sem cartas. É possível bater baixando ou encaixando cartas e, conforme a jogada, descartando a última carta. A batida sem descarte é indicada como “com licença”.')+
  sec('10. Pontuação','Todos começam com 99 pontos. Ao final de cada rodada, quem não bateu perde a soma das cartas que restaram na mão: 2 a 10 valem o número impresso; J, Q e K valem 10; ás vale 15; coringa vale 20. A pontuação não fica negativa.')+
  sec('11. Eliminação e retorno','Quem chega a zero fica fora das rodadas seguintes. Entre rodadas, a opção de voltar à partida permite retornar com a menor pontuação entre os jogadores ainda ativos.')+
@@ -1287,16 +1287,13 @@ function planoLouca(S,i,escolhidas=null){
       if(escolhidos&&(![...escolhidos].every(id=>ids.includes(id)||usados.includes(id))||
         ids.some(id=>id!==top.id&&!obrig.includes(id)&&!escolhidos.has(id))))return null;
       const resto=mao.filter(c=>!ids.includes(c.id));
-      // Na louca, coringa na ponta não é permitido.
-      const m=makeMeld(cards,false);
+      // Na louca a ponta só vale se a própria jogada zerar a mão.
+      const m=makeMeld(cards,resto.length===0);
       if(!m)return null;
-      // Uma última natural protegida fica na mão: não pode ser descartada para bater.
+      // Na louca não se descarta: qualquer sobra permanece na mão.
       const R=JSON.parse(JSON.stringify(T));
       R.players[i].hand=resto;R.melds.push({owner:i,...m});
       log(R,P.name+' fez LOUCA!'+(trocas.length?' Recuperou '+trocas.length+' coringa(s).':''));
-      if(resto.length===1&&!cartaSubstituiCoringa(R,resto[0])){
-        const d=R.players[i].hand.pop();d.by=P.id;R.discard.push(d);
-      }
       if(!R.players[i].hand.length)endRound(R,i,false);
       else finalizarJanela(R);
       return R;
@@ -1354,7 +1351,7 @@ function podeLouca(hand,top){
     for(let j=start;j<n;j++){ atual.push(hand[j]); rec(j+1,atual); atual.pop(); }
   };
   rec(0,[]);
-  return combos.some(c=>makeMeld(c.concat([top]),false));
+  return combos.some(c=>makeMeld(c.concat([top]),c.length===n));
 }
 function passarLouca(S,i){
   if(!pontLoucaOn(S)) return 'A louca está desativada nesta mesa.';
@@ -1636,7 +1633,8 @@ function findMeld(hand,perfil=null,S=null){
 }
 function findMeldWith(hand,top,S=null){
   const completa=[...hand,top];
-  const valida=cards=>S?jogoTurno({...S,phase:'jogar'},{hand:completa},cards):makeMeld(cards,false);
+  const valida=cards=>S?jogoTurno({...S,phase:'jogar'},{hand:completa},cards):makeMeld(cards,cards.length===completa.length);
+  if(valida(completa))return [...hand];
   let found=null;
   const rec=(start,combo)=>{
     if(found) return;
