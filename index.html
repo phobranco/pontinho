@@ -870,7 +870,7 @@ function pontRegrasMenu(S){
  sec('2. Início da rodada','Cada participante ativo recebe nove cartas. O primeiro jogador da rodada é o seguinte ao distribuidor. O distribuidor muda a cada rodada.')+
  sec('3. Sua vez de jogar','Na sua vez, compre uma carta do monte ou pegue a última carta do lixo. Depois, você pode baixar jogos válidos, encaixar cartas nos jogos da mesa ou trocar um coringa conforme as regras. Para terminar a vez, descarte uma carta. A carta retirada do lixo precisa ser utilizada em um jogo; se não for possível, use a opção de devolução.')+
  sec('4. Trincas','Uma trinca é formada por três cartas de mesmo valor e naipes diferentes. Na implementação atual, trincas não usam coringa.')+
- sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas sobrando nas pontas só são aceitos na jogada de batida.')+
+ sec('5. Sequências','Uma sequência é formada por pelo menos três cartas do mesmo naipe, em ordem. O ás pode valer antes do 2 ou depois do rei, conforme a sequência. Coringas podem completar posições faltantes; coringas nas pontas só são aceitos na batida da própria vez: baixando todas as cartas ou deixando uma única carta que possa ser descartada. Na louca, coringa na ponta não é permitido.')+
  sec('6. Coringas e substituição','O coringa de uma sequência representa uma carta específica. Para retirá-lo de um jogo já baixado, inclusive de outro jogador, é preciso colocar exatamente a carta natural que ele representa. O coringa recuperado deve ser usado em uma jogada válida; o jogo permite devolvê-lo quando a substituição não for concluída.')+
  sec('7. Encaixar cartas','É possível encaixar uma ou mais cartas em jogos baixados, teus ou de outros participantes, desde que o conjunto continue formando uma trinca ou sequência válida.')+
  sec('8. Louca — regra opcional','Com a louca ligada, após um descarte, outros jogadores elegíveis podem pegar aquela carta fora da própria vez quando ela permite formar um jogo válido. A janela é temporária e pode ser recusada. Com a louca desligada, ninguém pega o lixo fora da própria vez. Para recuperar coringas na louca, selecione também as cartas naturais que deseja substituir. A troca e o jogo são validados juntos, com ou sem batida. Se a jogada não for válida ou for recusada, nenhuma carta é retirada.')+
@@ -1042,7 +1042,7 @@ function checkTrinca(cards){
   if(new Set(cards.map(c=>c.s)).size!==3) return null;
   return {type:'trinca', items:cards.map(c=>({c}))};
 }
-function checkRun(cards,bater){
+function checkRun(cards,bater,aceitar=null){
   const jokers=cards.filter(c=>c.j), nat=cards.filter(c=>!c.j);
   if(cards.length<3 || nat.length<1) return null;
   const suit=nat[0].s;
@@ -1061,10 +1061,12 @@ function checkRun(cards,bater){
     const extra=jokers.length-missing;
     if(extra<0 || extra>2) continue;
     if(extra>0 && !bater) continue;
-    let left=0, right=0;
-    if(extra===1){ if(lo>1) left=1; else if(hi<14) right=1; else continue; }
-    if(extra===2){ if(lo>1 && hi<14){ left=1; right=1; } else continue; }
-    return {ah,lo,hi,left,right,suit};
+    const pontas=extra===0?[[0,0]]:extra===1?[[1,0],[0,1]]:[[1,1]];
+    for(const [left,right] of pontas){
+      if(lo-left<1||hi+right>14)continue;
+      const info={ah,lo,hi,left,right,suit};
+      if(!aceitar||aceitar(buildRun(info,cards)))return info;
+    }
   }
   return null;
 }
@@ -1077,9 +1079,9 @@ function buildRun(info,cards){
   }
   return {type:'run', ah:info.ah, suit:info.suit, items};
 }
-function makeMeld(cards,bater){
+function makeMeld(cards,bater,aceitar=null){
   const t=checkTrinca(cards); if(t) return t;
-  const r=checkRun(cards,bater); if(r) return buildRun(r,cards);
+  const r=checkRun(cards,bater,aceitar); if(r) return buildRun(r,cards);
   return null;
 }
 function allCards(m){ return m.items.map(it=>it.c); }
@@ -1217,10 +1219,10 @@ function endRound(S,bi,semDescarte){
 function podeUsarLixo(S,i){
   const P=S.players[i],top=S.discard[S.discard.length-1];
   if(!P||!top||S.lixoBloqueado===P.id)return false;
-  if(findMeldWith(P.hand,top))return true;
+  if(findMeldWith(P.hand,top,S))return true;
   const cards=[top,...P.hand];
   const rec=(k,combo)=>{
-    if(S.melds.some(m=>layoffNm(m,combo,cards.length-combo.length<=1)))return true;
+    if(S.melds.some((m,mi)=>jogoTurno({...S,phase:'jogar'},{hand:cards},combo,mi)))return true;
     for(let n=k;n<cards.length;n++)if(rec(n+1,[...combo,cards[n]]))return true;
     return false;
   };
@@ -1231,7 +1233,7 @@ function passarMonte(S,i){
   if(S.deck.length||S.discard.length>1)return 'Ainda há cartas para comprar.';
   if(podeUsarLixo(S,i))return 'Ainda é possível usar a carta do lixo.';
   const P=S.players[i];
-  if(S.abertura&&(findMeld(P.hand)||acharEncaixe(S,P)))return 'Ainda há uma jogada de abertura possível.';
+  if(S.abertura&&(findMeld(P.hand,null,S)||acharEncaixe(S,P)))return 'Ainda há uma jogada de abertura possível.';
   S.passouMonte=[...new Set([...(S.passouMonte||[]),P.id])];
   const ativos=S.players.filter(p=>p.inRound&&p.score>0);
   if(ativos.every(p=>S.passouMonte.includes(p.id))){
@@ -1285,8 +1287,8 @@ function planoLouca(S,i,escolhidas=null){
       if(escolhidos&&(![...escolhidos].every(id=>ids.includes(id)||usados.includes(id))||
         ids.some(id=>id!==top.id&&!obrig.includes(id)&&!escolhidos.has(id))))return null;
       const resto=mao.filter(c=>!ids.includes(c.id));
-      const bater=resto.length===0||(resto.length===1&&!cartaSubstituiCoringa(T,resto[0]));
-      const m=makeMeld(cards,bater);
+      // Na louca, coringa na ponta não é permitido.
+      const m=makeMeld(cards,false);
       if(!m)return null;
       // Uma última natural protegida fica na mão: não pode ser descartada para bater.
       const R=JSON.parse(JSON.stringify(T));
@@ -1352,7 +1354,7 @@ function podeLouca(hand,top){
     for(let j=start;j<n;j++){ atual.push(hand[j]); rec(j+1,atual); atual.pop(); }
   };
   rec(0,[]);
-  return combos.some(c=>makeMeld(c.concat([top]),(n-c.length)<=1));
+  return combos.some(c=>makeMeld(c.concat([top]),false));
 }
 function passarLouca(S,i){
   if(!pontLoucaOn(S)) return 'A louca está desativada nesta mesa.';
@@ -1372,8 +1374,7 @@ function meld(S,i,ids){
   const P=S.players[i];
   const cards=ids.map(id=>P.hand.find(c=>c.id===id)).filter(Boolean);
   if(!ids.length || cards.length!==ids.length) return 'Selecione as cartas do jogo.';
-  const bater = semCompra ? (P.hand.length-cards.length)===0 : (P.hand.length-cards.length)<=1;
-  const m=makeMeld(cards,bater);
+  const m=jogoTurno(S,P,cards);
   if(!m) return 'Esse jogo não é válido.';
   if(S.pendingDiscard && !ids.includes(S.pendingDiscard)) return 'Você precisa baixar um jogo com a carta que pegou do lixo.';
   P.hand=P.hand.filter(c=>!ids.includes(c.id));
@@ -1394,9 +1395,7 @@ function layoff(S,i,cardIds,mi){
   if(!cards.length||cards.length!==ids.length||!m) return 'Seleção inválida.';
   if(semCompra && !S.abertura) return 'Compre uma carta antes.';
   if(!semCompra && S.phase!=='jogar') return 'Compre uma carta antes.';
-  const restam=P.hand.length-cards.length;
-  const bater = semCompra ? restam===0 : restam<=1;
-  const nm=layoffNm(m,cards,bater);
+  const nm=jogoTurno(S,P,cards,mi);
   if(!nm) return 'Essas cartas não encaixam neste jogo.';
   S.melds[mi]={owner:m.owner,...nm};
   P.hand=P.hand.filter(c=>!ids.includes(c.id));
@@ -1406,20 +1405,33 @@ function layoff(S,i,cardIds,mi){
   if(!P.hand.length) endRound(S,i,semCompra);
 }
 // Valida jogo + cartas novas (uma ou mais) juntas. Serve para trinca e sequência, com coringa.
-function layoffNm(m,cards,bater){
+function layoffNm(m,cards,bater,aceitar=null){
   const lista=Array.isArray(cards)?cards:[cards];
-  return makeMeld(allCards(m).concat(lista),bater);
+  return makeMeld(allCards(m).concat(lista),bater,aceitar);
+}
+// A ponta é excepcional: só na batida do próprio turno.
+function jogoTurno(S,P,cards,mi=-1){
+  const valida=(bater,aceitar=null)=>mi<0?makeMeld(cards,bater,aceitar):layoffNm(S.melds[mi],cards,bater,aceitar);
+  const normal=valida(false);if(normal)return normal;
+  if(S.phase!=='jogar'&&!(S.phase==='comprar'&&S.abertura))return null;
+  const ids=new Set(cards.map(c=>c.id)),resto=P.hand.filter(c=>!ids.has(c.id));
+  if(resto.length>1||(resto.length===1&&S.phase!=='jogar'))return null;
+  return valida(true,jogo=>{
+    if(!resto.length)return true;
+    const mesa=S.melds.slice();if(mi<0)mesa.push(jogo);else mesa[mi]=jogo;
+    return !cartaSubstituiCoringa({melds:mesa},resto[0]);
+  });
 }
 function canLayoff(S,P,cards){
   const lista=Array.isArray(cards)?cards:[cards];
   if(!lista.length) return false;
-  const bater=(P.hand.length-lista.length)<=1;
-  return S.melds.some(m=>layoffNm(m,lista,bater));
+  return S.melds.some((m,mi)=>jogoTurno(S,P,lista,mi));
 }
-function canBaixar(S,P){
+function canBaixar(S,P,selecionadas=[]){
+  if(selecionadas.length>=3&&(!S.pendingDiscard||selecionadas.some(c=>c.id===S.pendingDiscard))&&jogoTurno(S,P,selecionadas))return true;
   const pend=S.pendingDiscard ? P.hand.find(c=>c.id===S.pendingDiscard) : null;
-  if(pend) return !!findMeldWith(P.hand.filter(c=>c.id!==pend.id), pend);
-  return !!findMeld(P.hand);
+  if(pend) return !!findMeldWith(P.hand.filter(c=>c.id!==pend.id), pend,S);
+  return !!findMeld(P.hand,null,S);
 }
 // Mantém o campo legado pendingJoker para a interface e salas antigas.
 function trocasPendentes(S){
@@ -1444,8 +1456,7 @@ function planoCoringas(hand,melds,pendentes){
   const outras=hand.filter(c=>c.id!==alvo);
   const tenta=(cards,mi)=>{
     const ids=cards.map(c=>c.id),resto=hand.filter(c=>!ids.includes(c.id));
-    const bater=resto.length===0||(resto.length===1&&!cartaSubstituiCoringa({melds},resto[0]));
-    const jogo=mi<0?makeMeld(cards,bater):layoffNm(melds[mi],cards,bater);
+    const jogo=jogoTurno({phase:'jogar',melds},{hand},cards,mi);
     if(!jogo)return false;
     const mesa=melds.slice();
     if(mi<0)mesa.push(jogo);else mesa[mi]=jogo;
@@ -1604,12 +1615,13 @@ function devolverLixo(S,i){
 }
 
 /* ---------- robôs ---------- */
-function findMeld(hand,perfil=null){
+function findMeld(hand,perfil=null,S=null){
+  const valida=cards=>S?jogoTurno(S,{hand},cards):makeMeld(cards,cards.length===hand.length);
   let found=null;
   const rec=(start,combo)=>{
     if(found&&!perfil) return;
-    if(combo.length>=3 && makeMeld(combo,combo.length===hand.length)){
-      const rank=a=>{const m=makeMeld(a,a.length===hand.length);return (a.length>=hand.length-1?10000:0)+a.length*20+a.reduce((n,c)=>n+cardVal(c),0)+(m.type==='trinca'?perfil.trinca:perfil.run)*30;};
+    if(combo.length>=3 && valida(combo)){
+      const rank=a=>{const m=valida(a);return (a.length>=hand.length-1?10000:0)+a.length*20+a.reduce((n,c)=>n+cardVal(c),0)+(m.type==='trinca'?perfil.trinca:perfil.run)*30;};
       if(!found|| (perfil&&rank(combo)>rank(found))) found=[...combo];
       if(!perfil)return;
     }
@@ -1622,11 +1634,13 @@ function findMeld(hand,perfil=null){
   rec(0,[]);
   return found;
 }
-function findMeldWith(hand,top){
+function findMeldWith(hand,top,S=null){
+  const completa=[...hand,top];
+  const valida=cards=>S?jogoTurno({...S,phase:'jogar'},{hand:completa},cards):makeMeld(cards,false);
   let found=null;
   const rec=(start,combo)=>{
     if(found) return;
-    if(combo.length>=2 && makeMeld([...combo,top], hand.length-combo.length<=1)){ found=[...combo]; return; }
+    if(combo.length>=2 && valida([...combo,top])){ found=[...combo]; return; }
     if(combo.length===4) return;
     for(let j=start;j<hand.length;j++){
       combo.push(hand[j]); rec(j+1,combo); combo.pop();
@@ -1677,9 +1691,8 @@ function acharEncaixe(S,P){
   };
   rec(0,[]);
   for(const comb of combos){
-    const bater=(n-comb.length)<=1;
     for(let mi=0; mi<S.melds.length; mi++){
-      if(layoffNm(S.melds[mi],comb,bater)) return {ids:comb.map(c=>c.id), mi};
+      if(jogoTurno(S,P,comb,mi)) return {ids:comb.map(c=>c.id), mi};
     }
   }
   return null;
@@ -1722,7 +1735,7 @@ async function botStep(){
   if(S.phase==='comprar'){
     const top=S.discard[S.discard.length-1];
     const monteVazio=!S.deck.length;
-    const withTop=(top && (lv>=2 || monteVazio)) ? findMeldWith(P.hand,top) : null;
+    const withTop=(top && (lv>=2 || monteVazio)) ? findMeldWith(P.hand,top,S) : null;
     if(withTop && !takeDiscard(S,i)){ if(meld(S,i,[...withTop.map(c=>c.id),top.id])){devolverLixo(S,i);erro=drawDeck(S,i);} }
     else if(monteVazio && top && S.lixoBloqueado!==P.id){
       // Com o monte vazio, também considera encaixe legal do lixo em jogo da mesa.
@@ -1735,7 +1748,7 @@ async function botStep(){
       rec(0,[]);
       let encaixe=null;
       for(const cards of opcoes){
-        const mi=S.melds.findIndex(m=>layoffNm(m,cards,P.hand.length+1-cards.length<=1));
+        const mi=S.melds.findIndex((m,mi)=>jogoTurno({...S,phase:'jogar'},{hand:[...P.hand,top]},cards,mi));
         if(mi>=0){encaixe={ids:cards.map(c=>c.id),mi};break;}
       }
       if(encaixe && !takeDiscard(S,i)){
@@ -1748,7 +1761,7 @@ async function botStep(){
     console.warn('Robô: '+erro);return;
   }
   for(let g=0; g<6 && S.status==='playing'; g++){
-    const found=findMeld(P.hand,perfil);
+    const found=findMeld(P.hand,perfil,S);
     if(!found || (segurarBot(S,P)&&P.hand.length-found.length>1)) break;
     if(meld(S,i,found.map(c=>c.id))) break;
   }
@@ -2096,9 +2109,7 @@ function renderGame(S,i){
   const btnsFor=(m,mi)=>{
     let b='';
     if(selCards.length && myTurn && (S.phase==='jogar'||(S.phase==='comprar'&&S.abertura))){
-      const restam=P.hand.length-selCards.length;
-      const bater=S.phase==='comprar' ? restam===0 : restam<=1;
-      if(layoffNm(m,selCards,bater)) b+=`<button class="small" onclick="doLayoff(${mi})">Encaixar</button>`;
+      if(jogoTurno(S,P,selCards,mi)) b+=`<button class="small" onclick="doLayoff(${mi})">Encaixar</button>`;
     }
     if(selCard && myTurn && m.type==='run' && !selCard.j && selCard.s===m.suit && m.items.some(it=>it.c.j && it.v===vOf(selCard,m.ah)) && S.phase==='jogar')
       b+=`<button class="small" onclick="doSwap(${mi})">Trocar coringa</button>`;
@@ -2162,10 +2173,10 @@ function renderGame(S,i){
     if(myTurn && S.phase==='comprar'){
       acts.push('<button onclick="doDraw()">'+(!S.deck.length&&S.discard.length<=1&&!podeUsarLixo(S,i)?'Passar vez (monte vazio)':'Comprar do monte')+'</button>');
       if(top && S.lixoBloqueado!==me) acts.push('<button onclick="doPick()">Pegar lixo</button>');
-      if(S.abertura && canBaixar(S,P)) acts.push('<button class="alt" onclick="doMeld()">Baixar jogo (abertura)</button>');
+      if(S.abertura && canBaixar(S,P,selCards)) acts.push('<button class="alt" onclick="doMeld()">Baixar jogo (abertura)</button>');
     }
     if(myTurn && S.phase==='jogar'){
-      if(canBaixar(S,P)) acts.push('<button onclick="doMeld()">Baixar jogo</button>');
+      if(canBaixar(S,P,selCards)) acts.push('<button onclick="doMeld()">Baixar jogo</button>');
       if(S.pendingDiscard) acts.push('<button class="alt" onclick="doDevolver()">Devolver ao lixo</button>');
       if(S.pendingJoker) acts.push('<button class="alt" onclick="doDevolverCoringa()">Devolver coringa</button>');
       acts.push('<button onclick="doDiscard()">Descartar</button>');
