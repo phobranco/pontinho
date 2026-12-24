@@ -377,6 +377,7 @@ body.jogo .acoes-box button{width:100%!important;min-height:34px!important;flex:
  body.jogo #app,body.jogo .jogo-wrap{height:100%!important;min-height:0!important;overflow:hidden!important}
  body.jogo .topo2{flex:0 0 auto!important;padding:6px 9px!important;min-height:48px!important}
  body.jogo .status2{display:none!important}
+ body.jogo .status2.pont-sync-alerta{display:block!important}
  body.jogo .mesa2{
   display:grid!important;position:relative!important;
   flex:1 1 auto!important;min-height:0!important;height:auto!important;
@@ -940,12 +941,24 @@ const expandidos=new Set();
 function toggleFan(mi){ if(expandidos.has(mi)) expandidos.delete(mi); else expandidos.add(mi); render(); }
 
 // Controle otimista por revisão, sem alteração do esquema do banco.
+// Limite de rede: uma requisição interrompida não deixa poll/robô ocupados indefinidamente.
+function fetchMesa(url,opcoes={}){
+  let signal;
+  if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'){
+    signal=AbortSignal.timeout(10000);
+  }else{
+    const controle=new AbortController();
+    setTimeout(()=>controle.abort(),10000);
+    signal=controle.signal;
+  }
+  return fetch(url,{...opcoes,signal});
+}
 class ConflitoMesa extends Error{constructor(){super('Mesa atualizada por outro jogador.');this.name='ConflitoMesa';}}
 function makeRef(id){
   const revisoes=new WeakMap(),url=SB_URL+'/rest/v1/mesas';
   return {
     async get(){
-      const r=await fetch(url+'?id=eq.'+encodeURIComponent(id)+'&select=data,updated_at',{headers:SBH,cache:'no-store'});
+      const r=await fetchMesa(url+'?id=eq.'+encodeURIComponent(id)+'&select=data,updated_at',{headers:SBH,cache:'no-store'});
       if(!r.ok)throw new Error('get');
       const j=await r.json(),row=j[0];
       if(!row)return null;
@@ -954,14 +967,14 @@ function makeRef(id){
     },
     async set(S,base){
       if(base===undefined){
-        const r=await fetch(url,{method:'POST',headers:{...SBH,Prefer:'return=minimal'},body:JSON.stringify({id,data:S,updated_at:new Date().toISOString()})});
+        const r=await fetchMesa(url,{method:'POST',headers:{...SBH,Prefer:'return=minimal'},body:JSON.stringify({id,data:S,updated_at:new Date().toISOString()})});
         if(!r.ok)throw new Error('create');
         return;
       }
       if(!base||!revisoes.has(base))throw new ConflitoMesa();
       const rev=revisoes.get(base),filtro=rev==null?'is.null':'eq.'+encodeURIComponent(rev);
       const nova=new Date(Math.max(Date.now(),(Date.parse(rev)||0)+1)).toISOString();
-      const r=await fetch(url+'?id=eq.'+encodeURIComponent(id)+'&updated_at='+filtro,{
+      const r=await fetchMesa(url+'?id=eq.'+encodeURIComponent(id)+'&updated_at='+filtro,{
         method:'PATCH',headers:{...SBH,Prefer:'return=representation'},body:JSON.stringify({data:S,updated_at:nova})
       });
       if(!r.ok)throw new Error('set');
@@ -1888,7 +1901,7 @@ async function deleteRoom(){
   if(!cur || cur.owner!==me) return toast('Só o dono da sala pode excluí-la.');
   if(!confirm('Excluir a sala '+(cur.name||'')+'? Isso apaga a sala e a partida.')) return;
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${mesaId}`,{method:'DELETE',headers:SBH});
+    const r=await fetchMesa(`${SB_URL}/rest/v1/mesas?id=eq.${mesaId}`,{method:'DELETE',headers:SBH});
     if(!r.ok) throw new Error('del');
     go('');
   }catch(e){ toast('Não foi possível excluir a sala.'); }
@@ -1940,12 +1953,12 @@ function sayFromSelect(){ const v=$('#frase').value; if(v==='') return toast('Es
 async function heartbeat(){
   if(!mesaId||!cur||meIdx(cur)<0) return;
   try{
-    await fetch(`${SB_URL}/rest/v1/mesas`,{method:'POST',headers:{...SBH,Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id:`hb:${mesaId}:${me}`,data:{t:Date.now()},updated_at:new Date().toISOString()})});
+    await fetchMesa(`${SB_URL}/rest/v1/mesas`,{method:'POST',headers:{...SBH,Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id:`hb:${mesaId}:${me}`,data:{t:Date.now()},updated_at:new Date().toISOString()})});
   }catch(e){}
 }
 async function presence(){
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/mesas?select=id,data&id=like.hb:${mesaId}:*`,{headers:SBH,cache:'no-store'});
+    const r=await fetchMesa(`${SB_URL}/rest/v1/mesas?select=id,data&id=like.hb:${mesaId}:*`,{headers:SBH,cache:'no-store'});
     if(!r.ok) return null;
     const rows=await r.json(); const m={};
     rows.forEach(x=>{ m[x.id.split(':').pop()]=x.data.t; });
@@ -1986,6 +1999,7 @@ function go(id){ location.hash = id ? '#'+id : ''; }
 function route(){
   const id=(location.hash||'').slice(1)||null;
   if(id===mesaId) return;
+  syncAviso='';syncChave='';syncProgresso=syncUltimaOk=Date.now();syncErro='';
   mesaId=id; cur=null; loaded=false; lastJSON=''; sel.clear(); botBusy=false; ultimoLog=null; ultimoCL=null; placarVisto=0; pontMsgRoom=null; pontLastMsg=null;
   ref = id ? makeRef(id) : null;
   render();
@@ -2009,11 +2023,11 @@ async function encerrarMinhasMesasTeste(){
  for(const row of owned){
   try{
    const id=encodeURIComponent(row.id);
-   const check=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${id}&select=id,data`,{headers:SBH,cache:'no-store'});
+   const check=await fetchMesa(`${SB_URL}/rest/v1/mesas?id=eq.${id}&select=id,data`,{headers:SBH,cache:'no-store'});
    if(!check.ok)throw Error('Falha ao verificar a mesa');
    const current=await check.json();
    if(current.length!==1 || current[0].data?.owner!==me){failed++;continue;}
-   const resp=await fetch(`${SB_URL}/rest/v1/mesas?id=eq.${id}`,{method:'DELETE',headers:{...SBH,Prefer:'return=representation'}});
+   const resp=await fetchMesa(`${SB_URL}/rest/v1/mesas?id=eq.${id}`,{method:'DELETE',headers:{...SBH,Prefer:'return=representation'}});
    if(!resp.ok)throw Error('Exclusão não autorizada');
    const deleted=await resp.json();
    if(Array.isArray(deleted)&&deleted.some(x=>x.id===row.id))ok++;else failed++;
@@ -2024,13 +2038,45 @@ async function encerrarMinhasMesasTeste(){
 }
 async function refreshList(){
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/mesas?select=id,data&id=not.like.hb:*`,{headers:SBH,cache:'no-store'});
+    const r=await fetchMesa(`${SB_URL}/rest/v1/mesas?select=id,data&id=not.like.hb:*`,{headers:SBH,cache:'no-store'});
     if(!r.ok) return;
     const rows=await r.json(); const txt=JSON.stringify(rows);
     if(txt!==lastList){ lastList=txt; listRows=rows; if(!mesaId){ const name=$('#mn')?.value, city=$('#v5-cidade')?.value, active=document.activeElement?.id; renderList(); if(name!==undefined && $('#mn')) $('#mn').value=name; if(city && $('#v5-cidade')) $('#v5-cidade').value=city; if(active==='mn' && $('#mn')) $('#mn').focus(); } }
   }catch(e){}
 }
 let consultaEmCurso=null;
+let syncAviso='',syncChave='',syncProgresso=Date.now(),syncUltimaOk=Date.now(),syncErro='';
+function estadoTurnoKey(S){
+  if(!S)return '';
+  const p=S.players[S.turn];
+  return JSON.stringify([S.status,S.round,S.phase,S.turn,S.deck.length,S.discard.at(-1)?.id,
+    S.pendingJoker,S.pendingDiscard,p?.hand.map(c=>c.id),S.melds.map(m=>m.items.map(it=>it.c.id)),S.janela?.dec]);
+}
+function atualizarAvisoSync(){
+  if(!mesaId||!ref)return;
+  const agora=Date.now(),chave=estadoTurnoKey(cur);
+  if(chave!==syncChave){syncChave=chave;syncProgresso=agora;}
+  let aviso='';
+  if(agora-syncUltimaOk>=15000)aviso='Conexão sem resposta. Atualize a página para tentar novamente.';
+  else if(cur?.status==='playing'&&agora-syncProgresso>=18000&&
+    (cur.phase==='janela'||cur.players[cur.turn]?.bot))aviso='Jogada aguardando há mais de 18 segundos. Atualize ou copie o diagnóstico.';
+  if(aviso!==syncAviso){syncAviso=aviso;try{render();}catch(e){console.warn('Aviso de conexão:',e);}}
+}
+function atualizarConexaoPontinho(){location.reload();}
+async function copiarDiagnosticoPontinho(){
+  const S=cur,p=S?.players[S.turn];
+  if(!S)return toast('Mesa indisponível.');
+  const info={versao:'7.9.8',mesa:mesaId,rodada:S.round,estado:S.status,fase:S.phase,vez:p?.name,
+    robo:!!p?.bot,monte:S.deck.length,lixo:S.discard.length,cartasNaMao:p?.hand.length,
+    descartePermitido:p?.hand.filter(c=>!cartaSubstituiCoringa(S,c)).length,
+    lixoPendente:!!S.pendingDiscard,coringaPendente:!!S.pendingJoker,
+    janela:S.janela?{pendentes:S.janela.cand.length-S.janela.dec.length,expirada:Date.now()>=S.janela.ate}:null,
+    ultimaSincronizacaoSeg:Math.round((Date.now()-syncUltimaOk)/1000),erroConexao:syncErro,
+    ultimosEventos:(S.log||[]).slice(-5)};
+  const texto=JSON.stringify(info,null,2);
+  try{await navigator.clipboard.writeText(texto);toast('Diagnóstico copiado. Envie no chat.');}
+  catch(e){prompt('Copie o diagnóstico e envie no chat:',texto);}
+}
 async function poll(){
   if(!mesaId||!ref) return refreshList();
   const alvo=ref;
@@ -2040,6 +2086,7 @@ async function poll(){
     const sala=ref;
     const v=await sala.get();
     if(ref!==sala||acaoEmCurso===sala)return;
+    syncUltimaOk=Date.now();syncErro='';
     loaded=true;
     const txt=JSON.stringify(v);
     if(txt!==lastJSON){ lastJSON=txt; cur=(v&&Array.isArray(v.players))?v:null;
@@ -2048,16 +2095,18 @@ async function poll(){
       if(cur)try{pontAtualizarEfeitos(cur);}catch(e){console.warn('Animação:',e);}
     }
     scheduleBot();
-  }catch(e){console.error('Atualização da mesa:',e);}
-  finally{if(consultaEmCurso===alvo)consultaEmCurso=null;}
+  }catch(e){if(ref===alvo)syncErro=String(e?.name||'Erro');console.error('Atualização da mesa:',e);}
+  finally{if(consultaEmCurso===alvo)consultaEmCurso=null;if(ref===alvo)atualizarAvisoSync();}
 }
 setInterval(async()=>{
   tickN++;
   if(!mesaId){ await refreshList(); return; }
   await poll();
+  atualizarAvisoSync();
   checarJanela();
   if(tickN%3===0){ await heartbeat(); await sweep(); }
 },1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mesaId){poll().then(checarJanela);}});
 
 /* ---------- tela ---------- */
 function renderList(){
@@ -2142,7 +2191,7 @@ function renderGame(S,i){
 
   let h='<div class="jogo-wrap">';
   h+=`<header class="topo2"><img class="pont-brand-mini" src="./pontinho-logo-compacto.png" alt="Pontinho" onerror="this.style.display=\'none\'"><div class="rodada2">Rodada ${S.round||1}<small>Monte ${S.deck.length}</small></div><div class="placar2">${S.players.map((p,k)=>`<span class="${k===S.turn&&S.status==='playing'?'vez':''}">${esc(p.name)}${k===i?' (você)':''} <b>${p.score}</b></span>`).join('')}</div>${proxBtn}<button class="menu-btn2" onclick="abrirMenu(true)" aria-label="Menu">☰</button></header>`;
-  h+=`<div class="status2">${esc(status)}</div>`;
+  h+=syncAviso&&P?`<div class="status2 pont-sync-alerta" role="status">${esc(syncAviso)} <button class="small" onclick="atualizarConexaoPontinho()">Atualizar</button> <button class="small alt" onclick="copiarDiagnosticoPontinho()">Copiar diagnóstico</button></div>`:`<div class="status2">${esc(status)}</div>`;
   if(!P && S.players.length<6) h+=`<div class="entrar2"><input id="nm" maxlength="20" placeholder="Seu nome"> <button onclick="join()">Entrar nesta mesa</button></div>`;
 
   // ----- mesa em áreas fixas -----
@@ -2201,6 +2250,7 @@ function renderGame(S,i){
       if(P) h+=`<button class="alt" onclick="abrirMenu(false);leaveTable()">Sair da mesa</button>`;
       if(canHost(S)) h+=`<button class="alt" onclick="abrirMenu(false);endMatch()">Encerrar partida</button>`;
       h+=`<button class="alt" onclick="abrirMenu(false);go('')">← Lista de mesas</button>`;
+      if(P)h+='<button class="alt" onclick="atualizarConexaoPontinho()">Atualizar conexão</button><button class="alt" onclick="copiarDiagnosticoPontinho()">Copiar diagnóstico</button>';
       // Ajustes manuais antigos ocultos na V7; layout automático preservado.
     }
     h+='</div></div>';
